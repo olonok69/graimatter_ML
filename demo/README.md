@@ -30,6 +30,8 @@ Dependencies are listed in `requirements.txt` (`numpy`, `scikit-learn`, and `sac
 
 The script writes `demo/output/`, including `demo_report.txt`, a data dictionary, wrapper release reports, and a data-use register entry.
 
+It also saves the raw 1-nearest-neighbour model it refuses as `demo/output/raw_knn.joblib` (not versioned). `python demo/show_knn_rows.py` opens it and reads the 500 training rows back from `model._fit_X` and `model._y`, with no attack: a k-NN model is its training table (Demo guide §1.6).
+
 ## What it walks through
 
 1. A TRE holdout the researcher never trains on.

@@ -699,7 +699,7 @@ For generative AI, NIST's fourth objective, misuse enablement (NISTAML.04), fits
 * *How.* Dinur and Nissim showed that enough linear statistics reveal individual records; a large study by the US Census Bureau of this risk led to differential privacy in the 2020 census. For ML classifiers, **model inversion** recovers class representatives rather than exact rows; stronger attacks recover training samples from neural-network parameters, helped by the tendency of networks to memorise. **Attribute inference**, filling in a sensitive field of a record from partial knowledge of it, is the related attack NIST describes here.
 * *Defences.* Differential privacy gives a provable bound; the green paper adds structural checks, because some models simply store rows.
 * *Here, simple version.* Demo 5, section 2 (video 4a): a forest grown to one row per leaf lets an attacker who knows everything but the smoker flag guess it for 94.4% of members, against 59.6% of strangers, the population baseline.
-* *Here.* Reconstruction is trivial when the model stores its training rows: the 1-nearest-neighbour model holds all 500 and the SVC 423 support vectors, so demo 1 refuses both (§19.6); the paper's case study found 441 exact patient rows out of 798 in an SVM. The planted-record sweep (§19.2) is attribute inference: 20 queries recover two hidden fields. The release gate files attribute inference under .032 (section 25.3).
+* *Here.* Reconstruction needs no attack at all when the model stores its training rows. A k-nearest-neighbours model learns no parameters: `fit()` copies the training table into the object, and `predict()` looks up the closest stored rows. Open demo 1's saved 1-NN in Python (`joblib.load`), read `model._fit_X` and `model._y`, and you have all 500 rows and their labels, bit for bit; a hex editor shows them too, as one block of 500 × 16 × 8 = 64,000 bytes of float64. The RBF SVC keeps 423 of the 500 rows as support vectors (`model.support_vectors_`). So "500 of 500" does not measure how good the attacker is: the model *is* the data. That is why the green paper treats instance-based models as disclosive by design (TECH 11) and demo 1's wrappers refuse them before any attack is run (§19.6); membership and attribute attacks matter for models that do not keep rows verbatim. `python demo/show_knn_rows.py` opens the file live. The paper's case study found 441 exact patient rows out of 798 in an SVM. The planted-record sweep (§19.2) is attribute inference: 20 queries recover two hidden fields. The release gate files attribute inference under .032 (section 25.3).
 
 **Membership inference (NISTAML.033, §2.4.2).** The attacker decides whether a given record was in the training set.
 
@@ -951,6 +951,21 @@ Salem-synth on the same wrapped tree gives AUC 0.512, close to chance, but FDIF 
 * A 1-nearest-neighbour model stores all 500 training rows. The file is 68,677 bytes, 1.010 times the training table.
 * An RBF support-vector classifier stores 423 support vectors out of 500 rows. File ratio 0.94.
 * The safe wrappers for both classes refuse to fit: `constraints.json` marks `KNeighborsClassifier` and `SVC` as not permitted.
+
+**No attack needed: open the file.** A k-NN model is the training table plus a distance function. `fit()` stores the table in `model._fit_X` and the labels in `model._y` (as indices into `model.classes_`); nothing is learned or summarised. Demo 1 saves the raw 1-NN as `demo/output/raw_knn.joblib`, and `python demo/show_knn_rows.py` shows it three ways:
+
+1. **As bytes**, what a hex editor shows: the table sits in the file as one block of 500 rows × 16 columns × 8 bytes = 64,000 bytes, 93% of the 68,804-byte file. The first 16 bytes read as float64 are 53.0 and 1.0, the age and diabetes flag of training row 0.
+2. **Loaded in Python**: `model._fit_X` is 500 × 16, `model._y` holds 500 labels.
+3. **Against the researcher's rows**: 500 of 500 rows identical in every column, 500 of 500 labels identical.
+
+```python
+import joblib
+model = joblib.load("demo/output/raw_knn.joblib")    # only load files you trust (demo 4)
+rows = model._fit_X                                  # the 500 training rows
+labels = model.classes_[model._y]                    # their labels
+```
+
+The same holds for the SVC with `model.support_vectors_` (423 rows). The 68,804 bytes are `joblib.dump`'s file; the 68,677 in the report is `pickle.dumps` of the same object, without joblib's header.
 
 **Decision: do not release** either model. The reasons are that the model stores training rows and that the file is bigger than 0.75 of the table. The paper's alternatives are training on aggregated data, using a differentially private algorithm, or keeping the model inside a query-limited service (TECH 11, p. 49; §10.1.5, pp. 39-40). This repository does not implement a private SVM. *Illustrates TECH 11.*
 

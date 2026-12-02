@@ -122,6 +122,7 @@ TRE decision: do not release.
   - support_vector_classifier stores 423 training rows inside the model file.
   - Model file is 0.94 times the training table (limit 0.75).
 Working. 1-NN: 68,677 / 68,000 bytes = 1.010 (limit 0.75). SVC: 423 of 500 rows kept = 84.6%; file ratio 0.94. Either file is enough to read the rows back; no attack is needed.
+The 1-NN is saved as raw_knn.joblib. Open it with python demo/show_knn_rows.py: model._fit_X is the training table and model._y the labels.
 The paper's alternatives are aggregated data, a differentially private training algorithm, or leaving the model inside a query-limited service. This demo does not implement a private SVM.
 
 ==============================================================================

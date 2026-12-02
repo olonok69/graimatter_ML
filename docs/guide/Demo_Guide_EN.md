@@ -440,11 +440,48 @@ TRE decision: do not release.
   - k_nearest_neighbours stores 500 training rows inside the model file.
   - Model file is 1.01 times the training table (limit 0.75).
 A raw RBF SVC stores 423 support vectors out of 500 training rows.
+...
+The 1-NN is saved as raw_knn.joblib. Open it with python demo/show_knn_rows.py: model._fit_X is the training table and model._y the labels.
 ```
 
 **Where the numbers come from.** 1-NN: the model file is 68,677 bytes against the 68,000-byte training table, 68,677 / 68,000 = **1.010**, over the 0.75 limit; it holds all 500 rows. SVC: 423 of 500 rows kept as support vectors = **84.6%**, file ratio 0.94. Either file is enough to read the rows back; no attack is needed.
 
 **How to read it.** A k-NN model is the training table, plus a distance function: its file is larger than the data. An SVC keeps the rows on or inside its margin; on a noisy label that is most of them (423 of 500). Exporting either exports the data. No attack is needed to see it, only a look inside the object.
+
+**Show it live.** [`show_knn_rows.py`](../../demo/show_knn_rows.py) opens the file the script just saved, `demo/output/raw_knn.joblib` (not versioned; run `python demo/run_demo.py` first), and reads the rows back three ways: as raw bytes, as the loaded object, and against the researcher's 500 rows rebuilt from seed 7. Run `python demo/show_knn_rows.py`:
+
+```
+1. The file, as a hex editor sees it
+File: raw_knn.joblib, 68,804 bytes.
+The whole training table sits in it as one block of 64,000 bytes, from byte 4,736: 500 rows x 16 columns x 8 bytes (float64).
+First 16 bytes there: 00 00 00 00 00 80 4a 40 00 00 00 00 00 00 f0 3f
+  read as two float64: [53.0, 1.0] (age and diabetes of row 0)
+Working. 64,000 of 68,804 bytes = 93.0% of the file is the table, byte for byte. A hex editor shows it; it only takes knowing it is float64 to read it.
+
+2. The same file, loaded in Python
+type: KNeighborsClassifier(n_neighbors=1)
+model._fit_X: 500 rows x 16 columns (float64)
+model._y:     500 labels (classes [0, 1])
+  row 0: age=53, diabetes=1, asthma=1, weight=0, blood_pressure=1, smoker=1, high_risk=1
+  row 1: age=82, diabetes=1, asthma=1, weight=2, blood_pressure=1, smoker=0, high_risk=0
+  row 2: age=69, diabetes=1, asthma=0, weight=3, blood_pressure=0, smoker=1, high_risk=1
+
+3. Compared with the researcher's training set (seed 7, rebuilt here)
+Rows identical: 500 of 500. Labels identical: 500 of 500.
+Working. np.all(model._fit_X == training_x, axis=1) is true on 500 rows, every column, bit for bit; model.classes_[model._y] == training_y on 500. No query, no attack: the model is the data.
+```
+
+**Where the numbers come from.** `fit()` copied the researcher's 500 × 16 table into `model._fit_X`, so the file holds it as 500 × 16 × 8 = **64,000** bytes of float64 in one block; 64,000 / 68,804 = **93.0%** of the file. `00 00 00 00 00 80 4a 40` is 53.0 as a little-endian float64 and `00 00 00 00 00 00 f0 3f` is 1.0: age 53 and diabetes = 1 of row 0. The comparison is an exact `==` on every column: **500 of 500** rows and **500 of 500** labels. The file size and the offset (4,736) depend on the joblib and numpy versions; 64,000 and 500/500 do not. The report's 68,677 bytes is `pickle.dumps` of the same object, without joblib's header.
+
+In three lines, for a slide or a notebook:
+
+```python
+import joblib
+model = joblib.load("demo/output/raw_knn.joblib")   # only load files you trust (§4.3)
+model._fit_X, model.classes_[model._y]              # the 500 rows and their labels
+```
+
+This is why "500 of 500" is not an attack score: the model *is* the data. Membership and attribute attacks matter for models that do not keep rows verbatim; instance-based ones are refused on structure, before any attack runs.
 
 ### 1.7 Editing the model after `fit()` (risk types RT1 and RT2)
 > **Slide 48** · **Code:** [`graimatter_demo/safe_model.py`](../../demo/graimatter_demo/safe_model.py)
