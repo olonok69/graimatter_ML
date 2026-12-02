@@ -476,6 +476,9 @@ def main() -> dict:
 
     knn = KNeighborsClassifier(n_neighbors=1)
     knn.fit(researcher_x, researcher_y)
+    # Saved so it can be opened live: demo/show_knn_rows.py loads it and prints _fit_X and _y,
+    # the 500 training rows and labels, with no attack (Demo guide §1.6).
+    joblib.dump(knn, OUTPUT / "raw_knn.joblib")
     knn_stored = stored_training_rows(knn)
     knn_size = size_ratio(knn, researcher_x, researcher_y)
     knn_decision = decide(stored=knn_stored, size=knn_size)
@@ -500,6 +503,10 @@ def main() -> dict:
         f"{_fmt(knn_size['ratio'])} (limit 0.75). SVC: {svc_stored['n_stored_rows']} of {len(researcher_y)} rows "
         f"kept = {svc_stored['n_stored_rows'] / len(researcher_y):.1%}; file ratio {svc_size['ratio']:.2f}. Either "
         "file is enough to read the rows back; no attack is needed."
+    )
+    report.p(
+        "The 1-NN is saved as raw_knn.joblib. Open it with python demo/show_knn_rows.py: "
+        "model._fit_X is the training table and model._y the labels."
     )
     report.p(
         "The paper's alternatives are aggregated data, a differentially private training "

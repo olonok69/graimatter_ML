@@ -1235,8 +1235,8 @@ def build():
             "= 0.160, and 7 of 300 shuffles were as extreme, p = 8 / 301 = 0.027. AUC = (115,248 + 25,631 / 2) / 250,000 = 0.512.")
 
     s = d.slide("DEMO 1 · SECTION 6 · TECH 11 · INSTANCE-BASED MODELS", "Nearest neighbours and SVC store rows: refuse them")
-    d.card(s, LEFT, 2.2, 3.65, 2.1, "1-nearest neighbour", "Stores all 500 training rows. File 68,677 bytes, ratio 1.010 "
-           "of the training table. Refused.", fill=REDBG, tcolor=RED)
+    d.card(s, LEFT, 2.2, 3.65, 2.1, "1-nearest neighbour", "Is the training table: model._fit_X holds all 500 rows, "
+           "model._y the labels. File ratio 1.010. Refused.", fill=REDBG, tcolor=RED)
     d.card(s, LEFT + 3.95, 2.2, 3.65, 2.1, "RBF support-vector classifier", "Stores 423 support vectors out of 500 "
            "rows. File ratio 0.94. Refused.", fill=REDBG, tcolor=RED)
     d.card(s, LEFT + 7.9, 2.2, 3.65, 2.1, "Safe wrappers", "Both wrapper classes refuse to fit: constraints.json marks "
@@ -1246,14 +1246,20 @@ def build():
            "private SVM.", fill=PEACHBG)
     d.card(s, LEFT + 7.9, 4.5, 3.65, 1.9, "In the paper", "Appendix E §20.4: an SVM found to hold 441 exact patient "
            "rows out of 798.", bsize=12.5)
-    d.footer(s, "demo_report.txt §6 · technical guide §19.6 · demo guide §1.6. TECH 11 (p. 49), Appendix E §20.4.")
+    d.footer(s, "demo_report.txt §6 · show it: python demo/show_knn_rows.py · technical guide §19.6 · demo guide §1.6. "
+                "TECH 11 (p. 49), Appendix E §20.4.")
     d.notes(s, "Instance-based models need the training rows to work. A nearest-neighbour model finds the closest stored "
             "rows; a kernel SVC compares new inputs with its support vectors. The rows can be read straight out of the "
-            "file, so the demo refuses both, whatever the attack numbers say. The paper's options are training on "
+            "file, so the demo refuses both, whatever the attack numbers say. Five hundred of five hundred is not an attack "
+            "score: a nearest-neighbour model learns nothing, fit copies the table into the object. Load the saved file "
+            "and read model._fit_X and model._y and you have every row and label; even a hex editor shows them. "
+            "demo/show_knn_rows.py does it live: 500 of 500 rows and labels identical, no query, no attack. The model is "
+            "the data, which is why these models are refused on structure before any membership test. The paper's options are training on "
             "aggregated data, using a differentially private variant, or not releasing the file at all and offering a "
             "query-limited service instead. Its Appendix E case study describes a TRE that found 441 copies of patient "
             "records out of 798 inside an SVM. Working: the 1-NN file is 68,677 bytes against a training table of 68,000 "
-            "(500 rows x 16 columns x 8 bytes + 500 labels x 8), ratio 1.010; the SVC keeps 423 of 500 rows, 84.6%.")
+            "(500 rows x 16 columns x 8 bytes + 500 labels x 8), ratio 1.010; the SVC keeps 423 of 500 rows, 84.6%. "
+            "In the saved joblib file the table is one block of 500 x 16 x 8 = 64,000 bytes, 93% of its 68,804 bytes.")
 
     s = d.slide("DEMO 1 · SECTIONS 7 AND 9 · RT1 · RT2 · TECH 3", "Editing the model after fit() is caught")
     d.image(s, "fig08_wrapper", top=2.2, max_h=4.2)

@@ -440,11 +440,48 @@ TRE decision: do not release.
   - k_nearest_neighbours stores 500 training rows inside the model file.
   - Model file is 1.01 times the training table (limit 0.75).
 A raw RBF SVC stores 423 support vectors out of 500 training rows.
+...
+The 1-NN is saved as raw_knn.joblib. Open it with python demo/show_knn_rows.py: model._fit_X is the training table and model._y the labels.
 ```
 
 **De dónde salen los números.** 1-NN: el fichero del modelo ocupa 68.677 bytes frente a los 68.000 de la tabla de entrenamiento, 68.677 / 68.000 = **1,010**, por encima del límite de 0,75; guarda las 500 filas. SVC: 423 de 500 filas guardadas como vectores de soporte = **84,6%**, proporción de fichero 0,94. Cualquiera de los dos ficheros basta para leer las filas; no hace falta ningún ataque.
 
 **Cómo leerlo.** Un modelo k-NN es la tabla de entrenamiento más una función de distancia: su fichero es más grande que los datos. Un SVC guarda las filas que están sobre su margen o dentro de él; con una etiqueta con ruido son la mayoría (423 de 500). Exportar cualquiera de los dos es exportar los datos. No hace falta ningún ataque para verlo, basta con mirar dentro del objeto.
+
+**Enseñarlo en directo.** [`show_knn_rows.py`](../../demo/show_knn_rows.py) abre el fichero que el script acaba de guardar, `demo/output/raw_knn.joblib` (no está versionado; ejecuta antes `python demo/run_demo.py`), y lee las filas de tres maneras: como bytes, como el objeto cargado y frente a las 500 filas del investigador reconstruidas con la semilla 7. Ejecuta `python demo/show_knn_rows.py`:
+
+```
+1. The file, as a hex editor sees it
+File: raw_knn.joblib, 68,804 bytes.
+The whole training table sits in it as one block of 64,000 bytes, from byte 4,736: 500 rows x 16 columns x 8 bytes (float64).
+First 16 bytes there: 00 00 00 00 00 80 4a 40 00 00 00 00 00 00 f0 3f
+  read as two float64: [53.0, 1.0] (age and diabetes of row 0)
+Working. 64,000 of 68,804 bytes = 93.0% of the file is the table, byte for byte. A hex editor shows it; it only takes knowing it is float64 to read it.
+
+2. The same file, loaded in Python
+type: KNeighborsClassifier(n_neighbors=1)
+model._fit_X: 500 rows x 16 columns (float64)
+model._y:     500 labels (classes [0, 1])
+  row 0: age=53, diabetes=1, asthma=1, weight=0, blood_pressure=1, smoker=1, high_risk=1
+  row 1: age=82, diabetes=1, asthma=1, weight=2, blood_pressure=1, smoker=0, high_risk=0
+  row 2: age=69, diabetes=1, asthma=0, weight=3, blood_pressure=0, smoker=1, high_risk=1
+
+3. Compared with the researcher's training set (seed 7, rebuilt here)
+Rows identical: 500 of 500. Labels identical: 500 of 500.
+Working. np.all(model._fit_X == training_x, axis=1) is true on 500 rows, every column, bit for bit; model.classes_[model._y] == training_y on 500. No query, no attack: the model is the data.
+```
+
+**De dónde salen los números.** `fit()` copió la tabla de 500 × 16 del investigador en `model._fit_X`, así que el fichero la guarda como 500 × 16 × 8 = **64.000** bytes de float64 en un solo bloque; 64.000 / 68.804 = **93,0%** del fichero. `00 00 00 00 00 80 4a 40` es 53,0 como float64 little-endian y `00 00 00 00 00 00 f0 3f` es 1,0: edad 53 y diabetes = 1 de la fila 0. La comparación es un `==` exacto en todas las columnas: **500 de 500** filas y **500 de 500** etiquetas. El tamaño del fichero y la posición (4.736) dependen de las versiones de joblib y numpy; 64.000 y 500/500 no. Los 68.677 bytes del informe son `pickle.dumps` del mismo objeto, sin la cabecera de joblib.
+
+En tres líneas, para una diapositiva o un notebook:
+
+```python
+import joblib
+model = joblib.load("demo/output/raw_knn.joblib")   # carga solo ficheros de confianza (§4.3)
+model._fit_X, model.classes_[model._y]              # las 500 filas y sus etiquetas
+```
+
+Por eso «500 de 500» no es la puntuación de un ataque: el modelo *es* los datos. Los ataques de pertenencia y de atributos importan en modelos que no guardan las filas tal cual; los basados en instancias se rechazan por su estructura, antes de lanzar ningún ataque.
 
 ### 1.7 Editar el modelo después de `fit()` (tipos de riesgo RT1 y RT2)
 > **Diapositiva 48** · **Código:** [`graimatter_demo/safe_model.py`](../../demo/graimatter_demo/safe_model.py)

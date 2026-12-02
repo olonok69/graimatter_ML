@@ -699,7 +699,7 @@ Para la IA generativa, el cuarto objetivo del NIST, el uso indebido (NISTAML.04)
 * *Cómo.* Dinur y Nissim mostraron que un número suficiente de estadísticas lineales revela registros individuales; un estudio a gran escala de este riesgo por parte de la Oficina del Censo de Estados Unidos llevó a usar privacidad diferencial en el censo de 2020. En clasificadores de ML, la **inversión del modelo** recupera representantes de cada clase y no filas exactas; ataques más fuertes recuperan muestras de entrenamiento a partir de los parámetros de una red neuronal, ayudados por la tendencia de las redes a memorizar. La **inferencia de atributos**, completar un campo sensible de un registro a partir de un conocimiento parcial de ese registro, es el ataque relacionado que el NIST describe aquí.
 * *Defensas.* La privacidad diferencial da una cota demostrable; el green paper añade comprobaciones estructurales, porque algunos modelos simplemente almacenan filas.
 * *Aquí, versión sencilla.* Demo 5, sección 2 (vídeo 4a): con un random forest que crece hasta una fila por hoja, un atacante que lo sabe todo menos si la persona fuma lo adivina en el 94,4% de los miembros, frente al 59,6% de los desconocidos, que es la base de la población.
-* *Aquí.* La reconstrucción es trivial cuando el modelo almacena sus filas de entrenamiento: el modelo de 1 vecino más cercano guarda las 500 y la SVC 423 vectores de soporte, así que la demo 1 rechaza ambos (§19.6); el caso de estudio del paper encontró 441 filas exactas de pacientes de 798 dentro de una SVM. El barrido sobre el registro plantado (§19.2) es inferencia de atributos: 20 consultas recuperan dos campos ocultos. La puerta de publicación clasifica la inferencia de atributos en .032 (sección 25.3).
+* *Aquí.* La reconstrucción no necesita ningún ataque cuando el modelo almacena sus filas de entrenamiento. Un modelo de k vecinos más cercanos no aprende parámetros: `fit()` copia la tabla de entrenamiento dentro del objeto, y `predict()` busca las filas guardadas más próximas. Abre en Python el 1-NN que guarda la demo 1 (`joblib.load`), lee `model._fit_X` y `model._y`, y tienes las 500 filas y sus etiquetas, bit a bit; un editor hexadecimal también las muestra, como un bloque de 500 × 16 × 8 = 64.000 bytes de float64. La SVC RBF guarda 423 de las 500 filas como vectores de soporte (`model.support_vectors_`). Así que «500 de 500» no mide lo bueno que es el atacante: el modelo *es* los datos. Por eso el green paper trata los modelos basados en instancias como divulgativos por diseño (TECH 11) y los wrappers de la demo 1 los rechazan antes de lanzar ningún ataque (§19.6); los ataques de pertenencia y de atributos importan en modelos que no guardan las filas tal cual. `python demo/show_knn_rows.py` abre el fichero en directo. El caso de estudio del paper encontró 441 filas exactas de pacientes de 798 dentro de una SVM. El barrido sobre el registro plantado (§19.2) es inferencia de atributos: 20 consultas recuperan dos campos ocultos. La puerta de publicación clasifica la inferencia de atributos en .032 (sección 25.3).
 
 **Inferencia de pertenencia (NISTAML.033, §2.4.2).** El atacante decide si un registro concreto estaba en el conjunto de entrenamiento.
 
@@ -951,6 +951,21 @@ Salem-synth sobre el mismo árbol con wrapper da un AUC de 0,512, cerca del azar
 * Un modelo de 1 vecino más cercano guarda las 500 filas de entrenamiento. El fichero ocupa 68.677 bytes, 1,010 veces la tabla.
 * Un clasificador de vectores soporte con kernel RBF guarda 423 vectores soporte de 500 filas. Cociente de tamaño 0,94.
 * Los safe wrappers de ambas clases se niegan a entrenar: `constraints.json` marca `KNeighborsClassifier` y `SVC` como no permitidos.
+
+**No hace falta ningún ataque: basta con abrir el fichero.** Un modelo k-NN es la tabla de entrenamiento más una función de distancia. `fit()` guarda la tabla en `model._fit_X` y las etiquetas en `model._y` (como índices sobre `model.classes_`); no se aprende ni se resume nada. La demo 1 guarda el 1-NN sin wrapper en `demo/output/raw_knn.joblib`, y `python demo/show_knn_rows.py` lo muestra de tres maneras:
+
+1. **Como bytes**, lo que enseña un editor hexadecimal: la tabla está en el fichero como un bloque de 500 filas × 16 columnas × 8 bytes = 64.000 bytes, el 93% de los 68.804 bytes del fichero. Los primeros 16 bytes, leídos como float64, son 53,0 y 1,0: la edad y la diabetes de la fila 0 del entrenamiento.
+2. **Cargado en Python**: `model._fit_X` es de 500 × 16 y `model._y` tiene 500 etiquetas.
+3. **Comparado con las filas del investigador**: 500 de 500 filas idénticas en todas las columnas, 500 de 500 etiquetas idénticas.
+
+```python
+import joblib
+model = joblib.load("demo/output/raw_knn.joblib")    # carga solo ficheros de confianza (demo 4)
+rows = model._fit_X                                  # las 500 filas de entrenamiento
+labels = model.classes_[model._y]                    # sus etiquetas
+```
+
+Lo mismo vale para la SVC con `model.support_vectors_` (423 filas). Los 68.804 bytes son el fichero de `joblib.dump`; los 68.677 del informe son `pickle.dumps` del mismo objeto, sin la cabecera de joblib.
 
 **Decisión: no publicar** ninguno de los dos. Los motivos son que el modelo guarda filas de entrenamiento y que el fichero supera 0,75 veces la tabla. Las alternativas del paper son entrenar con datos agregados, usar un algoritmo diferencialmente privado o mantener el modelo dentro de un servicio con consultas limitadas (TECH 11, p. 49; §10.1.5, pp. 39-40). Este repositorio no implementa un SVM privado. *Ilustra TECH 11.*
 
