@@ -28,8 +28,9 @@ DEMO_DIR = Path(__file__).resolve().parent
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
 
-from graimatter_demo.cohort import feature_names, hold_out_for_tre, sample_cohort  # noqa: E402
 from run_demo import N_NOISE, N_ROWS, OUTPUT, SEED  # noqa: E402
+
+from graimatter_demo.cohort import feature_names, hold_out_for_tre, sample_cohort  # noqa: E402
 
 MODEL = OUTPUT / "raw_knn.joblib"
 SHOW = 3  # rows printed in full
