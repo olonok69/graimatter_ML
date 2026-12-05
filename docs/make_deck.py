@@ -1250,22 +1250,34 @@ def build():
 
     # Slide 44 · Perfect training accuracy and a leaf of one person: refused (Presenter guide, slide 44)
     s = d.slide("DEMO 1 · SECTION 4 · UNCONSTRAINED TREE", "Perfect training accuracy and a leaf of one person: refused")
-    rows = [["Check", "Seeded result", "Demo limit", "Fires?"],
-            ["Training vs set-aside accuracy", "1.000 vs 0.590 (gap 0.410)", "gap 0.15", "yes"],
-            ["Smallest leaf", "1 training row", "–", "–"],
-            ["File size ÷ training table", "18,150 / 68,000 bytes = 0.267", "0.75", "no"],
-            ["Worst-case membership AUC", "0.708", "0.62", "yes"],
-            ["Advantage (TPR 1.000, FPR 0.588)", "0.412", "0.20", "yes"],
-            ["TPR at 10% FPR", "0.156", "0.35", "no"],
-            ["FDIF", "0.620, p = 0.003", "0.20, p ≤ 0.05", "yes"],
-            ["Weight attribute inference", "abstained (ratio 1.000)", "1.35", "no"]]
-    hl = {(i, 3): REDBG for i in (1, 4, 5, 7)}
-    d.table(s, LEFT, 2.2, 8.0, rows, [3.0, 2.55, 1.45, 1.0], size=12.5, row_h=0.43, highlight=hl)
-    d.card(s, 9.2, 2.2, 3.24, 1.75, "Decision", "Do not release. Four demo rules fire.", fill=REDBG, tcolor=RED)
-    d.card(s, 9.2, 4.1, 3.24, 1.95, "Why the attribute attack abstained",
-           "The tree isolated rows with noise columns, so changing weight never left the leaf.", bsize=12.5)
-    d.footer(s, "demo_report.txt §4 · technical guide §19.4 · demo guide §1.4. Limits are a demo policy, not paper "
-                "thresholds (ELA 8).")
+    # One row per check that assess_predictive_model() runs; the second column shows the counts behind each number
+    # (attack rows: 250 members and 250 set-aside rows, the half the attack did not train on).
+    rows = [["Check", "How it is counted (report §4, Working lines)", "Result", "Demo limit", "Fires?"],
+            ["1  Training vs set-aside accuracy", "right on 500 of 500 training rows and 295 of 500 set-aside",
+             "gap 0.410", "gap 0.15", "yes"],
+            ["2  Smallest leaf", "fewest training rows in a leaf; 32 of 107 leaves hold one",
+             "1 row", "–", "–"],
+            ["3  File size ÷ training table", "model file 18,150 bytes ÷ table (500 × 16 + 500) × 8 = 68,000 bytes",
+             "0.267", "0.75", "no"],
+            ["4  Worst-case membership AUC", "member higher in 35,038 of 62,500 pairs; 18,387 ties count ½",
+             "0.708", "0.62", "yes"],
+            ["5  Advantage", "flagged: 250/250 members − 147/250 set-aside rows",
+             "0.412", "0.20", "yes"],
+            ["6  TPR at 10% FPR", "members caught before the 25th false alarm: 39 / 250",
+             "0.156", "0.35", "no"],
+            ["7  FDIF", "members in top 50 − bottom 50 scores: 31/50 − 0/50",
+             "0.620, p 0.003", "0.20, p ≤ 0.05", "yes"],
+            ["8  Weight attribute inference", "unique guess on 0 of 500 training and 0 of 500 set-aside rows",
+             "abstained", "1.35", "no"]]
+    hl = {(i, 4): REDBG for i in (1, 4, 5, 7)}
+    d.table(s, LEFT, 2.15, WIDTH, rows, [2.85, 5.3, 1.35, 1.25, 0.8], size=11.5, row_h=0.4, highlight=hl)
+    d.rect(s, LEFT, 6.0, WIDTH, 0.7, REDBG)
+    d.text(s, LEFT + 0.2, 6.0, WIDTH - 0.4, 0.7,
+           [[("Decision: do not release. ", True), ("Rows 1, 4, 5 and 7 fire. Rows 3 and 6 pass, and row 8 abstains "
+             "because the tree splits on noise columns, so changing weight never leaves the leaf: file size alone would "
+             "have released it.", False)]], 12, INK, anchor=MSO_ANCHOR.MIDDLE)
+    d.footer(s, "demo_report.txt §4 · technical guide §19.4 · demo guide §1.4, \"Slide 44, row by row\". Limits are a "
+                "demo policy, not paper thresholds (ELA 8).")
     d.notes(s, "The researcher would report 100% accuracy, but on the TRE's set-aside rows it is 59%. The gap of 0.41 is "
             "overfitting, and the smallest leaf holds one training row. The worst-case membership attack of Appendix G "
             "reaches AUC 0.708 and advantage 0.412, and FDIF is 0.620 with p = 0.003. Note what does not fire: the file "
@@ -1274,12 +1286,30 @@ def build():
             "is the case where the model does split on the hidden fields. Remember the limits are a demo policy. Working: "
             "set-aside right on 295 of 500; the attack scores 250 members and 250 set-aside rows and flags all 250 members and "
             "147 set-aside (TPR 1.000, FPR 0.588); AUC = (35,038 + 18,387 / 2) / 62,500 pairs = 0.708; TPR at 10% FPR = 39 / "
-            "250; FDIF = 31 / 50 - 0 / 50 = 0.620.")
+            "250; FDIF = 31 / 50 - 0 / 50 = 0.620, p = 1 / 301 = 0.003. Smallest leaf: 32 of the 107 leaves hold one "
+            "person. Weight: a unique guess on 0 of 500 rows in both groups, so the ratio is set to 1.000 and the attack "
+            "abstains.")
 
     # Slide 45 · Leaf 20, depth 4: AUC 0.528, released under a demo policy (Presenter guide, slide 45)
     s = d.slide("DEMO 1 · SECTION 5 · SAFE WRAPPER (TECH 9-10)", "Leaf 20, depth 4: AUC 0.528, released under a demo policy")
-    d.image(s, "fig06_trees", top=2.2, max_h=4.3)
-    d.footer(s, "demo_report.txt §5 · technical guide §19.5 · demo guide §1.5. The policy is local to this demo (ELA 8).")
+    d.image(s, "fig06_trees", top=2.1, max_h=2.25, max_w=6.6, left=LEFT)
+    d.card(s, 7.75, 2.1, 4.69, 2.2, "What the wrapper changed",
+           [[("min_samples_leaf ", True), ("1 → 20, ", False), ("max_depth ", True), ("none → 4 ", False),
+             ("(demo/constraints.json).", False)],
+            [("Training accuracy ", True), ("1.000 → 0.692; ", False), ("set-aside ", True), ("0.590 → 0.584: ", False),
+             ("the lost accuracy was memorisation.", False)]], bsize=12.5)
+    # Each bar of the figure, row by row: the counts behind it for each tree (report §4 and §5), and the demo limit.
+    rows = [["Row of the figure", "Unconstrained tree (report §4)", "Safe wrapper (report §5)", "Demo limit"],
+            ["1  Membership AUC", "(35,038 + 18,387 / 2) / 62,500 = 0.708", "(31,054 + 3,936 / 2) / 62,500 = 0.528", "0.62"],
+            ["2  Advantage", "250/250 − 147/250 = 0.412", "158/250 − 157/250 = 0.004", "0.20"],
+            ["3  Train − set-aside", "500/500 − 295/500 = 0.410", "346/500 − 292/500 = 0.108", "0.15"],
+            ["4  TPR at 10% FPR", "39 / 250 = 0.156", "29 / 250 = 0.116", "0.35"],
+            ["5  FDIF", "31/50 − 0/50 = 0.620, p = 0.003", "28/50 − 27/50 = 0.020, p = 0.445", "0.20, p ≤ 0.05"]]
+    hl = {(i, 1): REDBG for i in (1, 2, 3, 5)}
+    hl.update({(i, 2): GREENBG for i in range(1, 6)})
+    d.table(s, LEFT, 4.5, WIDTH, rows, [2.55, 3.85, 3.85, 1.3], size=11.5, row_h=0.36, highlight=hl)
+    d.footer(s, "Counts out of 250 members and 250 set-aside rows · demo_report.txt §4-5 · demo guide §1.5, \"Slide 45, "
+                "row by row\" · policy local to this demo (ELA 8).")
     d.notes(s, "The same data goes through the hand-written safe wrapper. It reads demo/constraints.json and moves "
             "min_samples_leaf from 1 to 20 and max_depth from unlimited to 4. Appendix D shows the constraints-file "
             "format with an example minimum leaf of 5; the demo is stricter so the contrast shows on a few hundred rows. "
