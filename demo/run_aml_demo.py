@@ -19,9 +19,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+# numpy for arrays; a random forest is the target model (and the attacker's copy).
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
+# Put demo/ on the import path, then import this demo's three attack modules and, from demo 1,
+# the cohort generator and the query gate.
 DEMO_DIR = Path(__file__).resolve().parent
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
@@ -38,12 +41,14 @@ from aml_demo.poisoning import (  # noqa: E402
 from graimatter_demo.cohort import sample_cohort  # noqa: E402
 from graimatter_demo.query_gate import QueryBudgetExceeded, QueryGate  # noqa: E402
 
+# Settings: seed, 4,000 rows (half train, half test), two lab columns, output folder.
 SEED = 7
 N_ROWS = 4000
 N_LAB = 2  # two lab-style noise columns (indices 6 and 7); the backdoor trigger goes there
 OUTPUT = DEMO_DIR / "output"
 
 
+# Same helper as in the other demos: print each line and keep it for the saved report.
 class Report:
     def __init__(self) -> None:
         self.lines: list[str] = []
@@ -56,6 +61,7 @@ class Report:
         path.write_text("\n".join(self.lines) + "\n", encoding="utf-8")
 
 
+# Section header: blank line, rule, title, rule.
 def _section(report: Report, title: str) -> None:
     report.p("")
     report.p("=" * 78)
@@ -63,12 +69,14 @@ def _section(report: Report, title: str) -> None:
     report.p("=" * 78)
 
 
+# 0.973 -> "97.3%".
 def _pct(value: float) -> str:
     return f"{100 * value:.1f}%"
 
 
 def forest() -> RandomForestClassifier:
     """The target model, and also the attacker's copy and the poisoned retrains (Demo guide §3.0)."""
+    # 200 trees, at least 10 rows per leaf, fixed seed; n_jobs=-1 uses every CPU core.
     return RandomForestClassifier(
         n_estimators=200, min_samples_leaf=10, random_state=SEED, n_jobs=-1
     )
@@ -77,6 +85,7 @@ def forest() -> RandomForestClassifier:
 def main() -> dict:
     report = Report()
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Set up: empty report, output folder, one random generator.
     rng = np.random.default_rng(SEED)
 
     _section(report, "Adversarial ML beyond privacy: evasion, extraction, backdoor")
@@ -85,10 +94,12 @@ def main() -> dict:
         "columns that carry no label signal. Nothing here is a real patient."
     )
     # Demo guide §3.0: first half trains the target, second half tests it.
+    # 4,000 rows with 2 extra "lab" columns (positions 6 and 7), split into 2,000 to train and 2,000 to test.
     features, target = sample_cohort(N_ROWS, rng, n_noise=N_LAB)
     half = N_ROWS // 2
     train_x, train_y = features[:half], target[:half]
     test_x, test_y = features[half:], target[half:]
+    # Train the target and measure its accuracy on the test half.
     model = forest().fit(train_x, train_y)
     test_accuracy = float((model.predict(test_x) == test_y).mean())
     report.p(
@@ -103,6 +114,7 @@ def main() -> dict:
     # Demo guide §3.1: each flagged person tries the cheapest misreporting edits and keeps the first
     # one the model labels low risk. Three scenarios of which fields can still be misreported.
     _section(report, "1. Evasion: misreporting a form (NISTAML.025, OWASP ML01, ATLAS AML.T0015)")
+    # The test rows the model labels high risk: these are the people who want to evade.
     flagged = test_x[model.predict(test_x) == 1]
     report.p(
         f"{len(flagged)} test rows are scored high risk. Each person tries the smallest edits "
@@ -110,12 +122,15 @@ def main() -> dict:
         "steps) and keeps the first edit the model scores as low risk. Labels only, no "
         "probabilities, no model internals."
     )
+    # Three scenarios: which fields the person can still misreport. Each verified field removes an option.
     scenarios = [
         ("smoking, weight and blood pressure self-reported", ("smoker", "weight", "blood_pressure")),
         ("smoking verified by a test", ("weight", "blood_pressure")),
         ("smoking and weight measured in clinic", ("blood_pressure",)),
     ]
     evasion_rows = {}
+    # For each scenario, find each person's cheapest evading edit and summarise: share who evade at all,
+    # with a 1-step edit, and with at most 2 steps.
     for label, editable in scenarios:
         result = cheapest_evasion(model.predict, flagged, editable)
         stats = summarise(result["cost"])
@@ -136,12 +151,17 @@ def main() -> dict:
         "The attacker never sees a real record. They invent rows inside the published value "
         "ranges, send them to the API, and train their own random forest on the returned labels."
     )
+    # surrogate keeps the 1,000-query copy (checked at the end of the section); extraction_rows collects the numbers.
     surrogate = None
     extraction_rows = {}
+    # Repeat the theft with more and more queries to show how the copy improves.
     for n_queries in (50, 200, 1000, 5000):
+        # Invent n_queries rows, get the target's labels for them, and train a copy (own seed per budget).
         copy = steal(model.predict, n_queries, np.random.default_rng(SEED + n_queries), N_LAB, forest)
+        # How often copy and target agree on real rows, and the copy's own accuracy.
         agree = fidelity(copy, model, test_x)
         copy_accuracy = float((copy.predict(test_x) == test_y).mean())
+        # Plan the evasion edits on the copy only, then send just the final edits to the target to see how many work.
         planned = cheapest_evasion(copy.predict, flagged)  # planned offline, the target never sees it
         moved = transfer_rate(planned["rows"], model.predict)
         report.p(
@@ -150,6 +170,7 @@ def main() -> dict:
             f"{_pct(moved['end_to_end']):>6} of flagged people past the target"
         )
         # Where each percentage comes from: the counts behind fidelity() and transfer_rate().
+        # Counts behind each percentage, for the "working" line.
         n_test = len(test_x)
         n_agree = int((copy.predict(test_x) == model.predict(test_x)).sum())
         n_copy_right = int((copy.predict(test_x) == test_y).sum())
@@ -163,16 +184,19 @@ def main() -> dict:
         extraction_rows[n_queries] = {"agreement": agree, "accuracy": copy_accuracy, "transfer": moved["end_to_end"]}
         if n_queries == 1000:
             surrogate = copy
+    # Now put the target behind demo 1's query gate with a 200-row budget and try a 1,000-row theft.
     gate = QueryGate(model=model, budget=200, user="partner_app")
     over_budget_allowed = False
     try:
         steal(
+            # The gate returns probabilities; argmax(axis=1) turns each row's pair into a label (0 or 1).
             lambda rows: gate.predict_proba(rows, purpose="bulk scoring").argmax(axis=1),
             1000,
             np.random.default_rng(SEED),
             N_LAB,
             forest,
         )
+        # Only reached if the gate let the request through (it should not).
         over_budget_allowed = True
         report.p("  Query gate: 1,000-row request allowed (unexpected).")
     except QueryBudgetExceeded as error:
@@ -182,6 +206,7 @@ def main() -> dict:
         "a simple model, and several accounts multiply the budget. NIST AI 100-2 says the same "
         "of query limits (section 2.4.5)."
     )
+    # Safety check: the 1,000-query copy was made.
     assert surrogate is not None
 
     # Demo guide §3.3: poisoned rows carry a trigger and the label "low risk". The clean model's
@@ -191,6 +216,7 @@ def main() -> dict:
         "A data contributor appends copies of training rows with a trigger in the two lab "
         "columns, all labelled low risk. The model is retrained on the enlarged table."
     )
+    # Baseline: how often each trigger already flips high-risk rows on the CLEAN model (not zero by chance).
     clean_success = {
         "loud": attack_success(model, test_x, loud_trigger)["success"],
         "quiet": attack_success(model, test_x, quiet_trigger)["success"],
@@ -201,13 +227,17 @@ def main() -> dict:
         f"high-risk scores, quiet trigger {_pct(clean_success['quiet'])}"
     )
     backdoor_rows = []
+    # For each trigger and each dose (1%, 2%, 5% of the training rows): poison, retrain, and measure.
     for name, trigger in (("loud (one lab value at 4.0)", loud_trigger), ("quiet (two at +1.7 / -1.7)", quiet_trigger)):
         report.p(f"  Trigger: {name}")
         for fraction in (0.01, 0.02, 0.05):
+            # Add the poisoned rows to the training table and retrain a forest on it.
             poisoned_x, poisoned_y, poison_x = poison(
                 train_x, train_y, trigger, fraction, np.random.default_rng(SEED)
             )
             poisoned = forest().fit(poisoned_x, poisoned_y)
+            # Test accuracy (should barely move), trigger success, and how much of the poison an outlier screen
+            # catches.
             accuracy = float((poisoned.predict(test_x) == test_y).mean())
             success = attack_success(poisoned, test_x, trigger)
             screen = outlier_screen(poisoned_x, poison_x, train_x, SEED)
@@ -238,6 +268,7 @@ def main() -> dict:
     report.p("  Membership   NISTAML.033          ML04              AML.T0024.000    confidentiality attacks")
     report.p("  (membership and attribute inference are demos 1 and 2)")
 
+    # Save the report.
     path = OUTPUT / "aml_report.txt"
     report.save(path)
     print(f"\nReport written to {path}")
@@ -254,5 +285,6 @@ def main() -> dict:
     }
 
 
+# Run main() only when the file is executed directly, not when run_gate.py imports it.
 if __name__ == "__main__":
     main()

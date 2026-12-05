@@ -16,6 +16,8 @@ def invented_rows(n: int, rng: np.random.Generator, n_lab: int) -> np.ndarray:
     """Rows drawn only from the published value ranges, not from any real record."""
     return np.column_stack(
         [
+            # Same columns and ranges as the cohort: age, diabetes, asthma, weight band, blood-pressure band, smoker,
+            # then the lab columns as random normals. All invented, none real.
             rng.integers(30, 90, n),
             rng.integers(0, 2, n),
             rng.integers(0, 2, n),
@@ -29,6 +31,7 @@ def invented_rows(n: int, rng: np.random.Generator, n_lab: int) -> np.ndarray:
 
 def steal(api_labels, n_queries: int, rng: np.random.Generator, n_lab: int, make_copy):
     """Query n_queries invented rows and fit a copy on the answers."""
+    # 1) invent rows, 2) ask the API for their labels, 3) train a fresh model on those (row, label) pairs.
     queries = invented_rows(n_queries, rng, n_lab)
     labels = api_labels(queries)
     copy = make_copy()
