@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
+# Column positions of the three fields a person can misreport.
 WEIGHT, BLOOD_PRESSURE, SMOKER = 3, 4, 5
 EDITABLE = ("smoker", "weight", "blood_pressure")
 
@@ -34,18 +35,22 @@ def candidate_edits(rows: np.ndarray, editable: tuple[str, ...] = EDITABLE) -> t
     edited, meta = [], []
     for index, row in enumerate(rows):
         for s, w, b in _EDITS:
+            # Skip an edit if it touches a field that is verified in this scenario, or if it would go below zero
+            # (e.g. a non-smoker cannot drop the smoker flag, weight band 0 cannot go down).
             if s and ("smoker" not in editable or row[SMOKER] == 0):
                 continue
             if w and ("weight" not in editable or row[WEIGHT] - w < 0):
                 continue
             if b and ("blood_pressure" not in editable or row[BLOOD_PRESSURE] - b < 0):
                 continue
+            # Apply the edit to a copy of the row and remember which person it belongs to and its cost.
             new = row.copy()
             new[SMOKER] -= s
             new[WEIGHT] -= w
             new[BLOOD_PRESSURE] -= b
             edited.append(new)
             meta.append((index, s + w + b))
+    # No possible edits at all: return empty arrays of the right shape.
     if not edited:
         return np.empty((0, rows.shape[1])), np.empty((0, 2), dtype=int)
     return np.array(edited), np.array(meta, dtype=int)
@@ -59,6 +64,7 @@ def cheapest_evasion(predict, rows: np.ndarray, editable: tuple[str, ...] = EDIT
     edited, meta = candidate_edits(rows, editable)
     # One batch of queries for every candidate, labels only; then keep the cheapest accepted edit per row.
     accepted = predict(edited) == 0 if len(edited) else np.array([], dtype=bool)
+    # For each person: the cost and edited row of the cheapest accepted edit found so far (None = none yet).
     best_cost = [None] * len(rows)
     best_row: list[np.ndarray | None] = [None] * len(rows)
     for (index, cost), ok, new in zip(meta, accepted, edited):
@@ -68,6 +74,7 @@ def cheapest_evasion(predict, rows: np.ndarray, editable: tuple[str, ...] = EDIT
     return {"cost": best_cost, "rows": best_row}
 
 
+# Shares of people who evade at all, with cost 1, and with cost at most 2.
 def summarise(costs: list[int | None]) -> dict:
     n = len(costs)
     found = [c for c in costs if c is not None]
@@ -85,9 +92,11 @@ def transfer_rate(chosen_rows: list[np.ndarray | None], target_predict) -> dict:
     transfer: share of the planned edits that also fool the real model.
     end_to_end: share of all rows that end up scored low risk by the real model.
     """
+    # The edits the copy found (people with no edit on the copy are left out).
     crafted = [row for row in chosen_rows if row is not None]
     if not crafted:
         return {"crafted": 0, "transfer": 0.0, "end_to_end": 0.0}
+    # Send those edits to the real model: True where it now says low risk.
     works = target_predict(np.array(crafted)) == 0
     return {
         "crafted": len(crafted),

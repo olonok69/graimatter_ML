@@ -13,12 +13,15 @@ code so they show what it actually does: the attribute sweep on the planted reco
 """
 from __future__ import annotations
 
+# Standard library: os for paths, sys for the import path, html.escape so text is safe inside SVG.
 import os
 import sys
 from html import escape
 
 import numpy as np
 
+# ROOT is the repository root (two folders up from docs/guide/). Adding demo/ to the import path lets two
+# figures reuse the demo code directly, so they show what the code really does.
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "demo"))
 from sklearn.tree import DecisionTreeClassifier  # noqa: E402
@@ -26,6 +29,7 @@ from sklearn.tree import DecisionTreeClassifier  # noqa: E402
 from graimatter_demo.case_study import sweep_unknown_fields, train_case_study_model  # noqa: E402
 from graimatter_demo.cohort import BP_LEVELS, WEIGHT_LEVELS, hold_out_for_tre, sample_cohort  # noqa: E402
 
+# Figures go to docs/guide/img/en/ and img/es/. Seed and sizes are demo 1's.
 OUT = os.path.join(os.path.dirname(__file__), "img")
 SEED, N_ROWS, N_NOISE = 7, 1000, 10
 
@@ -43,15 +47,19 @@ MONO = "Consolas, Courier New, Menlo, monospace"
 # ---------------------------------------------------------------------------------------
 # tiny SVG helpers
 # ---------------------------------------------------------------------------------------
+# A minimal SVG writer: each method appends one SVG element as text; save() wraps them in an <svg> file.
+# Coordinates are pixels from the top-left corner.
 class Svg:
     def __init__(self, w, h, title):
         self.w, self.h, self.parts = w, h, []
         self.title = title
+        # Every figure starts with a cream background covering the whole canvas.
         self.rect(0, 0, w, h, CREAM, rx=0)
 
     def add(self, s):
         self.parts.append(s)
 
+    # A rectangle; rx rounds the corners, sw is the border width, dash makes the border dashed.
     def rect(self, x, y, w, h, fill, stroke=None, rx=10, sw=1.5, dash=None, opacity=None):
         st = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
         if dash:
@@ -59,6 +67,7 @@ class Svg:
         op = f' opacity="{opacity}"' if opacity is not None else ""
         self.add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}"{st}{op}/>')
 
+    # One line of text at (x, y); anchor "start", "middle" or "end" says which point of the text sits at x.
     def text(self, x, y, s, size=15, color=INK, weight=400, anchor="start", mono=False, italic=False):
         fam = MONO if mono else FONT
         it = ' font-style="italic"' if italic else ""
@@ -68,6 +77,7 @@ class Svg:
     def lines(self, x, y, s, size=15, color=INK, weight=400, anchor="start", width=30, lh=1.3, mono=False, italic=False):
         """Wrap s to about `width` characters per line; returns the y after the block."""
         out = []
+        # Greedy word wrap: add words to the current line until the next one would pass `width` characters.
         for para in s.split("\n"):
             cur = ""
             for word in para.split(" "):
@@ -81,6 +91,7 @@ class Svg:
             self.text(x, y + i * size * lh, ln, size, color, weight, anchor, mono, italic)
         return y + len(out) * size * lh
 
+    # A straight line; arrow() is the same with an arrowhead (the "arr" marker defined in save()).
     def line(self, x1, y1, x2, y2, color=MUTED, sw=1.5, dash=None):
         d = f' stroke-dasharray="{dash}"' if dash else ""
         self.add(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="{sw}"{d}/>')
@@ -90,6 +101,7 @@ class Svg:
         self.add(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="{sw}"{d} '
                  f'marker-end="url(#arr)"/>')
 
+    # A free-form SVG path ("M x y L x y ..."), used for curves and polygons.
     def path(self, d, stroke=INK, fill="none", sw=2, dash=None, opacity=None):
         ds = f' stroke-dasharray="{dash}"' if dash else ""
         op = f' opacity="{opacity}"' if opacity is not None else ""
@@ -110,6 +122,7 @@ class Svg:
             yy = self.lines(x + 14, yy + 4, body, bsize, bc, width=int((w - 28) / (bsize * 0.54)))
         return yy
 
+    # Write the file: the <svg> header with size, accessible title and the arrowhead marker, then every element.
     def save(self, path):
         head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" '
                 f'role="img" aria-label="{escape(self.title)}">\n<title>{escape(self.title)}</title>\n'
@@ -120,6 +133,7 @@ class Svg:
             f.write(head + "\n".join(self.parts) + "\n</svg>\n")
 
 
+# Figure title (and optional subtitle) in the top-left corner.
 def header(s, title, subtitle=None):
     s.text(32, 44, title, 22, NAVY, 600)
     if subtitle:
@@ -135,6 +149,8 @@ def num(x, lang, nd=3):
 # ---------------------------------------------------------------------------------------
 # strings
 # ---------------------------------------------------------------------------------------
+# All the text of every figure, once in English ("en") and once in Spanish ("es"). Keys start with the
+# figure number: f03_t is figure 3's title, f03_s its subtitle, and so on.
 T = {
     "en": dict(
         f00_t="What leaves the TRE is a model, not a table",
@@ -328,6 +344,9 @@ T = {
 # ---------------------------------------------------------------------------------------
 # live data from the demo code
 # ---------------------------------------------------------------------------------------
+# Two inputs computed by running demo code (not copied from a report):
+# grid: demo 1 section 2's confidence for each of the 20 weight x blood-pressure queries (figure 3);
+# conf: each tree's confidence in the true label, for training and set-aside rows (figure 5).
 def live_data():
     case_model, planted = train_case_study_model(np.random.default_rng(SEED + 1))
     sweep = sweep_unknown_fields(case_model.predict_proba, planted)
@@ -335,6 +354,7 @@ def live_data():
     for row in sweep:
         grid[WEIGHT_LEVELS.index(row["weight"]), BP_LEVELS.index(row["blood_pressure"])] = row["confidence"]
 
+    # Rebuild demo 1's cohort and split exactly, then train the unconstrained tree ("u") and the wrapped one ("w").
     rng = np.random.default_rng(SEED)
     features, target = sample_cohort(N_ROWS, rng, n_noise=N_NOISE)
     researcher_ids, holdout_ids = hold_out_for_tre(N_ROWS, rng, holdout_fraction=0.5)
@@ -350,6 +370,8 @@ def live_data():
 # ---------------------------------------------------------------------------------------
 # figures
 # ---------------------------------------------------------------------------------------
+# Figure 0: the TRE overview (data -> training -> model -> checks -> users). Each figN takes the text table
+# for one language and returns an Svg; the numbers are fixed layout positions.
 def fig00(t, lang):
     s = Svg(1000, 500, t["f00_t"])
     header(s, t["f00_t"], t["f00_s"])
@@ -372,6 +394,7 @@ def fig00(t, lang):
     return s
 
 
+# Figure 1: three ways a model file can carry people.
 def fig01(t, lang):
     s = Svg(1000, 400, t["f01_t"])
     header(s, t["f01_t"], t["f01_s"])
@@ -405,6 +428,7 @@ def fig01(t, lang):
     return s
 
 
+# Figure 2: the holdout the researcher never sees (TECH 6).
 def fig02(t, lang):
     s = Svg(1000, 380, t["f02_t"])
     header(s, t["f02_t"], t["f02_s"])
@@ -421,6 +445,7 @@ def fig02(t, lang):
     return s
 
 
+# Figure 3: heat map of the 20 queries of the Appendix E attack (from live_data()).
 def fig03(t, lang, grid):
     s = Svg(1000, 420, t["f03_t"])
     header(s, t["f03_t"], t["f03_s"])
@@ -442,6 +467,7 @@ def fig03(t, lang, grid):
     return s
 
 
+# Figure 4: the three ideas behind the attack metrics (Appendix F).
 def fig04(t, lang):
     s = Svg(1000, 440, t["f04_t"])
     header(s, t["f04_t"])
@@ -509,6 +535,7 @@ def fig04(t, lang):
     return s
 
 
+# Figure 5: confidence in the true label, training vs set-aside rows, for both trees (from live_data()).
 def fig05(t, lang, conf):
     s = Svg(1000, 440, t["f05_t"])
     header(s, t["f05_t"], t["f05_s"])
@@ -540,6 +567,7 @@ def fig05(t, lang, conf):
     return s
 
 
+# Shared helper: a grouped bar chart, with optional dashed limit lines.
 def bars(s, lang, x0, y0, w, h, labels, series, colors, limits=None, vmax=1.0, extra=None):
     """Grouped bar chart. series: list of lists (one per group member); extra: optional label suffixes."""
     n = len(labels)
@@ -562,6 +590,7 @@ def bars(s, lang, x0, y0, w, h, labels, series, colors, limits=None, vmax=1.0, e
         s.lines(x0 + i * gw + gw / 2, y0 + h + 18, labels[i], 12.5, BODY, 500, "middle", width=18, lh=1.15)
 
 
+# Figure 6: unconstrained tree versus safe wrapper, demo 1.
 def fig06(t, lang):
     s = Svg(1000, 430, t["f06_t"])
     header(s, t["f06_t"], t["f06_s"])
@@ -580,6 +609,7 @@ def fig06(t, lang):
     return s
 
 
+# Figure 7: the quiet failure, AUC near chance but a leaky tail.
 def fig07(t, lang):
     s = Svg(1000, 410, t["f07_t"])
     header(s, t["f07_t"], t["f07_s"])
@@ -596,6 +626,7 @@ def fig07(t, lang):
     return s
 
 
+# Figure 8: the safe wrapper, from constraints file to register.
 def fig08(t, lang):
     s = Svg(1000, 400, t["f08_t"])
     header(s, t["f08_t"])
@@ -612,6 +643,7 @@ def fig08(t, lang):
     return s
 
 
+# Figure 9: the query budget that counts rows.
 def fig09(t, lang):
     s = Svg(1000, 330, t["f09_t"])
     header(s, t["f09_t"], t["f09_s"])
@@ -638,6 +670,7 @@ def fig09(t, lang):
     return s
 
 
+# Figure 10: differential privacy on a released mean, and cherry-picking.
 def fig10(t, lang):
     s = Svg(1000, 420, t["f10_t"])
     header(s, t["f10_t"], t["f10_s"])
@@ -669,6 +702,7 @@ def fig10(t, lang):
     return s
 
 
+# Figure 11: demos 1 and 2 side by side.
 def fig11(t, lang):
     s = Svg(1000, 430, t["f11_t"])
     header(s, t["f11_t"])
@@ -687,6 +721,7 @@ def fig11(t, lang):
     return s
 
 
+# Figure 12: reading SACRO-ML's attribute inference output.
 def fig12(t, lang):
     s = Svg(1000, 380, t["f12_t"])
     header(s, t["f12_t"], t["f12_s"])
@@ -709,6 +744,8 @@ def fig12(t, lang):
     return s
 
 
+# Compute the live data once, then draw all 13 figures in both languages and save them as SVG.
+# The last print is a quick sanity check of the live numbers.
 def main():
     grid, conf = live_data()
     for lang, t in T.items():
@@ -728,5 +765,6 @@ def main():
           "| set-aside u/w", round(float(conf["u"][1].mean()), 3), round(float(conf["w"][1].mean()), 3))
 
 
+# Run main() only when the file is executed directly.
 if __name__ == "__main__":
     main()

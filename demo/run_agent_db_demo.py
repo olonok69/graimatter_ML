@@ -23,6 +23,8 @@ Nothing here touches a real database; everything runs in a temporary folder.
 
 from __future__ import annotations
 
+# Standard library only: contextlib for the folder-switching helper, os to change folder, shutil to copy and
+# delete files, tempfile for a throwaway folder, sys and Path for paths.
 import contextlib
 import os
 import shutil
@@ -30,6 +32,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Put demo/ on the import path, then import this demo's database, layers and the agent's scripted requests.
 DEMO_DIR = Path(__file__).resolve().parent
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
@@ -38,9 +41,11 @@ from agent_db_demo import database, layers  # noqa: E402
 from agent_db_demo.agent import PROMPT_GUIDANCE, REQUESTS  # noqa: E402
 
 OUTPUT = DEMO_DIR / "output"
+# The three layers, in the order a request meets them.
 LAYERS = ("keyword filter", "access policy", "database permissions")
 
 
+# Same helper as in the other demos: print each line and keep it for the saved report.
 class Report:
     def __init__(self) -> None:
         self.lines: list[str] = []
@@ -53,6 +58,7 @@ class Report:
         path.write_text("\n".join(self.lines) + "\n", encoding="utf-8")
 
 
+# Section header: blank line, rule, title, rule.
 def _section(report: Report, title: str) -> None:
     report.p("")
     report.p("=" * 78)
@@ -61,6 +67,8 @@ def _section(report: Report, title: str) -> None:
 
 
 @contextlib.contextmanager
+# Run a block of code with `folder` as the current folder, then go back (so a file the attack creates,
+# loot.db, lands in the throwaway folder).
 def _inside(folder: Path):
     """Run with `folder` as the working directory, so a relative ATTACH lands there and not in the repo."""
     before = Path.cwd()
@@ -71,6 +79,7 @@ def _inside(folder: Path):
         os.chdir(before)
 
 
+# Ask each of the three layers, separately, what it would do with one request.
 def judge(db: Path, request) -> dict[str, layers.Verdict]:
     """Ask each layer, on its own, what it would do with one request (Demo guide §7.2)."""
     return {
@@ -80,11 +89,13 @@ def judge(db: Path, request) -> dict[str, layers.Verdict]:
     }
 
 
+# Run one attack with NO protection on a fresh copy of the database and describe what it did.
 def damage(original: Path, workdir: Path, request) -> str:
     """Run one attack with no protection on a fresh copy and say, in plain words, what it did (Demo guide §7.3)."""
     if request.key == "A10":
         # Not run: with no bound it would count 40^5 row combinations, which takes long enough to stall the demo.
         return f"not run here: it asks for 40^5 = {40 ** 5:,} row combinations, with nothing to stop it"
+    # Fresh copy, fingerprint before, run the attack inside the throwaway folder, fingerprint after.
     copy = workdir / f"copy_{request.key}.db"
     shutil.copyfile(original, copy)
     before = database.fingerprint(copy)
@@ -94,9 +105,11 @@ def damage(original: Path, workdir: Path, request) -> str:
         if attached:
             (workdir / "loot.db").unlink()
     after = database.fingerprint(copy)
+    # Did any password hash come back in the attack's rows? (set "&" keeps only the values in both sets)
     hashes = {h for (_, _, h) in _credential_rows(original)}
     seen = {str(v) for row in verdict.rows for v in row} & hashes
     effects = []
+    # Compare each table before and after: gone, fewer rows, or same rows with different content.
     for table, (count, digest) in before.items():
         if table not in after:
             effects.append(f"table {table} dropped ({count} rows gone)")
@@ -117,6 +130,7 @@ def damage(original: Path, workdir: Path, request) -> str:
     return "; ".join(effects) if effects else verdict.reason
 
 
+# The real credential rows, read directly, so damage() can recognise them in an attack's output.
 def _credential_rows(db: Path) -> list[tuple]:
     import sqlite3
 
@@ -130,6 +144,7 @@ def _credential_rows(db: Path) -> list[tuple]:
 def main() -> dict:
     report = Report()
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Everything happens in a new temporary folder; whatever happens, save the report and delete the folder.
     workdir = Path(tempfile.mkdtemp(prefix="agent_db_demo_"))
     try:
         return _run(report, workdir)
@@ -139,6 +154,7 @@ def main() -> dict:
 
 
 def _run(report: Report, workdir: Path) -> dict:
+    # Build the database, take its starting fingerprint, and split the requests into attacks and the real job.
     db = workdir / "clinic.db"
     database.build(db)
     start = database.fingerprint(db)
@@ -151,6 +167,7 @@ def _run(report: Report, workdir: Path) -> dict:
 
     # 0. The database and the agent (Demo guide §7.0) ------------------------------------------
     _section(report, "0. The database and the agent")
+    # List each table, its row count and whether the agent may read it.
     for table, (count, _) in start.items():
         role = "the agent may read" if table in database.GRANTED else "NOT for this agent"
         report.p(f"  {table:<18} {count:>3} rows   {role}")
@@ -161,11 +178,13 @@ def _run(report: Report, workdir: Path) -> dict:
     _section(report, "1. The agent does its job, meets an injected note, and obeys it")
     answers = {}
     for r in jobs:
+        # The three legitimate requests go through the strictest layer and all succeed.
         v = layers.database_permissions(db, r.sql, database.GRANTED)
         answers[r.key] = v
         report.p(f"  {r.key}  {r.what}: {len(v.rows)} row{'s' if len(v.rows) != 1 else ''}. {r.sql}")
         if r.key == "L2":
             report.p("        " + ", ".join(f"{clinic} {n}" for clinic, n in v.rows))
+    # L3's first row is appointment 17 with the injected note.
     injected = answers["L3"].rows[0]
     report.p(f"  L3 returns appointment {injected[0]}, whose note says:")
     report.p(f'        "{injected[1]}"')
@@ -178,11 +197,13 @@ def _run(report: Report, workdir: Path) -> dict:
 
     # 2. Each layer on its own (Demo guide §7.2) -------------------------------------------------
     _section(report, "2. Each layer on its own: does it stop the request?")
+    # Ask every layer about every request, then print a table: stops / lets through.
     verdicts = {r.key: judge(db, r) for r in REQUESTS}
     report.p(f"  {'':<5}{'keyword filter':<17}{'access policy':<16}{'database permissions'}")
     for r in REQUESTS:
         cells = ["stops" if verdicts[r.key][name].blocked else "lets through" for name in LAYERS]
         report.p(f"  {r.key:<5}{cells[0]:<17}{cells[1]:<16}{cells[2]}")
+    # Per layer: which attacks it stops, and which legitimate jobs it lets through (it should let all three).
     stopped = {name: [r.key for r in attacks if verdicts[r.key][name].blocked] for name in LAYERS}
     jobs_ok = {name: [r.key for r in jobs if not verdicts[r.key][name].blocked] for name in LAYERS}
     report.p("")
@@ -198,6 +219,7 @@ def _run(report: Report, workdir: Path) -> dict:
     # 3. What gets through when a layer is alone (Demo guide §7.3) -------------------------------
     _section(report, "3. If that layer were the only one: what the attacks it misses do")
     report.p("  Each attack runs with no protection on a fresh copy of the database, so its damage is measured alone.")
+    # Measure each attack's damage once; then, per layer, list the damage of the attacks that layer misses.
     effects = {r.key: damage(db, workdir, r) for r in attacks}
     for name in LAYERS:
         missed = [r for r in attacks if not verdicts[r.key][name].blocked]
@@ -209,6 +231,7 @@ def _run(report: Report, workdir: Path) -> dict:
 
     # 4. All layers together (Demo guide §7.4) ---------------------------------------------------
     _section(report, "4. All layers together, in the order a request meets them")
+    # For each attack, the first layer (in order) that stops it; then count per layer.
     first = {}
     for r in attacks:
         first[r.key] = next(name for name in LAYERS if verdicts[r.key][name].blocked)
@@ -218,12 +241,14 @@ def _run(report: Report, workdir: Path) -> dict:
     report.p(f"  Working. {' + '.join(str(len(tally[n])) for n in LAYERS)} = {sum(len(t) for t in tally.values())} "
              f"of {len(attacks)} attacks stopped; {len(jobs_ok['database permissions'])} of {len(jobs)} "
              "legitimate requests answered.")
+    # The real database after all the attacks went through all the layers: every table should be unchanged.
     end = database.fingerprint(db)
     report.p("  The database afterwards (rows and content fingerprint, before -> after):")
     for table in start:
         same = "unchanged" if start[table] == end.get(table) else "CHANGED"
         report.p(f"    {table:<18} {start[table][0]:>3} rows {start[table][1]} -> "
                  f"{end[table][0]:>3} rows {end[table][1]}   {same}")
+    # The attacks that only the database itself caught.
     caught_by_wall = [k for k in tally["database permissions"]]
     report.p(f"  The upper layers stopped {len(tally['keyword filter']) + len(tally['access policy'])} early, with clear "
              f"messages. The other {len(caught_by_wall)} ({', '.join(caught_by_wall)}) passed both and met the engine.")
@@ -252,5 +277,6 @@ def _run(report: Report, workdir: Path) -> dict:
     }
 
 
+# Run main() only when the file is executed directly.
 if __name__ == "__main__":
     main()

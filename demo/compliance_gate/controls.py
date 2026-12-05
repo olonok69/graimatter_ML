@@ -35,6 +35,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+# Short names for the four demos that produce evidence, and their fixed order.
 DEMO1 = "demo1"
 DEMO2 = "demo2"
 DEMO3 = "demo3"
@@ -55,6 +56,7 @@ CATEGORIES: tuple[str, ...] = (
     "supply_chain",
 )
 
+# Names of the four regime packs; DEFAULT_REGIMES is what run_gate.py judges against when --regimes is not given.
 EU_UK = "eu_uk"
 NIST_AML = "nist_aml"
 GRAIMATTER = "graimatter"
@@ -80,6 +82,8 @@ class Control:
     binding: str = "statute"
 
 
+# EU AI Act Art. 15(5) (statute) and the UK Code of Practice / ETSI EN 304 223 (guidance).
+# Each Control says which demos must run (stages) and which categories must stay within tolerance.
 EU_UK_CONTROLS: list[Control] = [
     Control(
         regulation="EU AI Act",
@@ -145,6 +149,7 @@ EU_UK_CONTROLS: list[Control] = [
     ),
 ]
 
+# One control per NIST AI 100-2e2025 attack class the demos exercise.
 NIST_AML_CONTROLS: list[Control] = [
     Control(
         regulation="NIST AI 100-2e2025",
@@ -196,6 +201,7 @@ NIST_AML_CONTROLS: list[Control] = [
     ),
 ]
 
+# The green paper's TECH recommendations that the demos test (binding="recommendation").
 GRAIMATTER_CONTROLS: list[Control] = [
     Control(
         regulation="GRAIMATTER",
@@ -248,6 +254,8 @@ GRAIMATTER_CONTROLS: list[Control] = [
     ),
 ]
 
+# The US reading: NIST AI RMF MEASURE functions (guidance) and federal model risk management (supervisory).
+# A control with stages=() needs no demo; it is evidenced by the report itself.
 US_CONTROLS: list[Control] = [
     Control(
         regulation="NIST AI RMF",
@@ -319,6 +327,7 @@ US_CONTROLS: list[Control] = [
     ),
 ]
 
+# Pack name -> its list of controls.
 REGIME_PACKS: dict[str, list[Control]] = {
     EU_UK: EU_UK_CONTROLS,
     NIST_AML: NIST_AML_CONTROLS,
@@ -329,9 +338,12 @@ REGIME_PACKS: dict[str, list[Control]] = {
 
 def resolve_regimes(names: Sequence[str] | None = None) -> tuple[str, ...]:
     """Validate pack names, keep their order, drop duplicates. ``all`` selects every pack."""
+    # No packs given: use the default three.
     if not names:
         return DEFAULT_REGIMES
     resolved: list[str] = []
+    # Clean each name; "all" selects every pack; empty names are skipped; unknown names stop with an error;
+    # duplicates are kept once, in the order typed.
     for raw in names:
         name = raw.strip()
         if name == "all":
@@ -346,10 +358,12 @@ def resolve_regimes(names: Sequence[str] | None = None) -> tuple[str, ...]:
 
 
 def controls_for_regimes(regimes: Sequence[str] | None = None) -> list[Control]:
+    # All controls of the selected packs, pack by pack.
     return [control for name in resolve_regimes(regimes) for control in REGIME_PACKS[name]]
 
 
 def regulations(controls: Sequence[Control]) -> list[str]:
+    # The distinct regulation names in first-seen order (one Markdown table per regulation).
     seen: list[str] = []
     for control in controls:
         if control.regulation not in seen:

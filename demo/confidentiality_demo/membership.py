@@ -46,6 +46,7 @@ def confidence_in_truth(predict_proba: ProbaFn, rows: np.ndarray, outcomes: np.n
     column 1 = high risk). We pick, row by row, the column of the real outcome.
     A value near 1.0 means "the model is sure of the truth about this person".
     """
+    # One row per person, two columns (low risk, high risk). For person i, take column outcomes[i].
     probabilities = predict_proba(rows)
     return probabilities[np.arange(len(outcomes)), outcomes]
 
@@ -59,6 +60,7 @@ def label_only_confidence(predict: Callable[[np.ndarray], np.ndarray], rows: np.
     rows is right about almost every member, and only right about some strangers, so
     even this one bit leaks membership (the "gap attack" of Yeom et al. 2018).
     """
+    # True/False (right/wrong) turned into 1.0/0.0.
     return (predict(rows) == outcomes).astype(float)
 
 
@@ -70,6 +72,7 @@ def calibrate_threshold(stranger_scores: np.ndarray, false_alarm_rate: float = F
     0 or 1), the threshold lands on that score and the decision step needs ">" to keep
     the false alarms down; see ``decide``.
     """
+    # The 90th percentile: 90% of strangers score at or below this value.
     return float(np.quantile(stranger_scores, 1.0 - false_alarm_rate))
 
 
@@ -92,6 +95,8 @@ def auc(member_scores: np.ndarray, stranger_scores: np.ndarray) -> float:
     half). 0.5 = the score says nothing; 1.0 = every member is above every stranger.
     This is the ROC AUC, written out so the reader sees what it counts.
     """
+    # Make members a column and strangers a row, so comparing them gives a members x strangers table of every pair.
+    # The mean of (member > stranger) is the share of pairs the member wins; ties add half.
     members = np.asarray(member_scores, dtype=float)[:, None]
     strangers = np.asarray(stranger_scores, dtype=float)[None, :]
     return float((members > strangers).mean() + 0.5 * (members == strangers).mean())
@@ -106,6 +111,7 @@ def evaluate(member_scores: np.ndarray, stranger_scores: np.ndarray, threshold: 
       so 50% is a coin toss.
     * ``auc``: see ``auc`` above.
     """
+    # Mean of True/False = share of True: the share of members, and of strangers, called members.
     caught = float(decide(member_scores, threshold).mean())
     false_alarms = float(decide(stranger_scores, threshold).mean())
     return {

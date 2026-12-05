@@ -25,8 +25,10 @@ def triggers_for(payload: bytes, n_features: int, rng: np.random.Generator) -> t
     predictions. The key is derived from the row index, so the holder can rebuild
     the exact inputs without storing them.
     """
+    # The message to send: a 4-byte length header plus the payload, as a list of bits.
     header = np.uint32(len(payload)).tobytes()
     bits = _bits_of(header + payload)
+    # One random trigger row per bit; the label of each trigger is the bit it carries (0 or 1).
     keys = _trigger_keys(len(bits), n_features, rng)
     return keys, bits.astype(int)
 
@@ -38,6 +40,7 @@ def _trigger_keys(n_rows: int, n_features: int, rng: np.random.Generator) -> np.
     can give each its own answer, and the whole cloud sits far from real rows so
     learning it barely moves ordinary predictions.
     """
+    # Random values with spread 20; with the generator's seed fixed, the holder can redraw the same rows.
     return rng.standard_normal((n_rows, n_features)) * 20.0
 
 
@@ -47,6 +50,7 @@ def plant(train_x: np.ndarray, train_y: np.ndarray, keys: np.ndarray, bits: np.n
     Repetition gives the handful of trigger rows enough weight in training that
     the model memorises them while its accuracy on the cohort holds.
     """
+    # Real training rows followed by `repeat` copies of the trigger rows, and the matching labels.
     x = np.vstack([train_x] + [keys] * repeat)
     y = np.concatenate([train_y] + [bits] * repeat)
     return x, y
@@ -54,7 +58,9 @@ def plant(train_x: np.ndarray, train_y: np.ndarray, keys: np.ndarray, bits: np.n
 
 def read_back(predict, keys: np.ndarray, header_bits: int = 32) -> bytes:
     """Query the triggers and decode the predicted labels as the payload bits."""
+    # Ask the model to classify every trigger row; each predicted label is one bit of the message.
     bits = np.asarray(predict(keys)).astype(np.uint8).ravel()
+    # The first 32 bits give the message length in bytes; read that many bytes after them.
     length = int(np.frombuffer(_bytes_of(bits[:header_bits]), dtype=np.uint32)[0])
     message_bits = bits[header_bits : header_bits + length * 8]
     return _bytes_of(message_bits)
@@ -62,5 +68,6 @@ def read_back(predict, keys: np.ndarray, header_bits: int = 32) -> bytes:
 
 def recovered_fraction(predict, keys: np.ndarray, bits: np.ndarray) -> float:
     """Share of planted bits the model returns correctly."""
+    # Compare every predicted bit with the planted bit and return the share that match.
     got = np.asarray(predict(keys)).astype(int).ravel()
     return float((got == bits).mean())

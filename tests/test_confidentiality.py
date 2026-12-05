@@ -20,6 +20,7 @@ REPO_OUTPUT = Path(__file__).resolve().parents[1] / "demo" / "output"
 
 
 @pytest.fixture(scope="module")
+# Run demo 5 once into a temporary folder and keep its returned numbers.
 def run(tmp_path_factory):
     out = tmp_path_factory.mktemp("output")
     saved = run_confidentiality_demo.OUTPUT
@@ -31,12 +32,15 @@ def run(tmp_path_factory):
     return numbers, out
 
 
+# The regenerated report must equal the committed one, line for line.
 def test_report_matches_versioned(run):
     _, out = run
     name = "confidentiality_report.txt"
     assert (out / name).read_text(encoding="utf-8") == (REPO_OUTPUT / name).read_text(encoding="utf-8")
 
 
+# The careless forest is perfect on its training rows, the membership AUC is above 0.9, and smoking status
+# is guessed far better for members than for strangers.
 def test_memorising_model_gives_members_away(run):
     numbers, _ = run
     assert numbers["train_accuracy"] == pytest.approx(1.0)
@@ -44,6 +48,7 @@ def test_memorising_model_gives_members_away(run):
     assert numbers["attribute_members"]["correct"] - numbers["attribute_strangers"]["correct"] > 0.2
 
 
+# With leaf 20 the attacker is close to a coin toss, members and strangers leak the same, and accuracy holds.
 def test_constrained_model_closes_most_of_the_leak(run):
     numbers, _ = run
     leaf20 = numbers["release_options"]["Minimum leaf 20 (demo 1 floor), probabilities"]
@@ -53,17 +58,20 @@ def test_constrained_model_closes_most_of_the_leak(run):
     assert leaf20["test_accuracy"] >= numbers["test_accuracy"]
 
 
+# Two tiny cases worked by hand: every member above every stranger gives 1.0; a single tie gives 0.5.
 def test_auc_counts_pairs():
     assert membership.auc(np.array([0.9, 0.8]), np.array([0.1, 0.2])) == 1.0
     assert membership.auc(np.array([0.5]), np.array([0.5])) == 0.5
 
 
+# With 1,001 evenly spread stranger scores, the 10% threshold flags about 10% of them.
 def test_threshold_keeps_false_alarms_at_rate():
     strangers = np.linspace(0, 1, 1001)
     threshold = membership.calibrate_threshold(strangers, 0.1)
     assert membership.decide(strangers, threshold).mean() == pytest.approx(0.1, abs=0.01)
 
 
+# A model that answers 0.5 for everything gives no hint, so every guess must be an abstention (-1).
 def test_attribute_guess_never_reads_the_true_value():
     rows = np.zeros((4, 8))
     rows[:, attribute.SMOKER] = [0, 1, 0, 1]
@@ -107,6 +115,7 @@ def test_working_reproduces_every_printed_number(run):
     assert (pairs["member_higher"] + 0.5 * pairs["ties"]) / pairs["pairs"] == pytest.approx(result["auc"])
 
 
+# The two formulas checked against known values: 1 - 1/e for the bootstrap, 0.5 and 0.68 for the coins.
 def test_bootstrap_and_coin_arithmetic():
     from confidentiality_demo import explain
 

@@ -19,6 +19,7 @@ from pathlib import Path
 from .controls import CATEGORIES, DEMOS, Control, controls_for_regimes, regulations, resolve_regimes
 from .tolerances import METRICS, READERS, Reading, breaches
 
+# Printed at the end of every report, so nobody reads the verdicts as legal advice or official thresholds.
 DISCLAIMER = (
     "The mapping of demo metrics to these clauses was made for this repository; the frameworks do not "
     "cross-reference each other this precisely and none of them sets numeric thresholds. The tolerances are a "
@@ -27,6 +28,7 @@ DISCLAIMER = (
 
 
 @dataclass
+# The verdict on one metric: its value, its tolerance and whether it breached.
 class MetricVerdict:
     name: str
     category: str
@@ -39,6 +41,7 @@ class MetricVerdict:
 
 
 @dataclass
+# All metric verdicts of one category. The category is "within" tolerance if none of them breached.
 class CategoryVerdict:
     category: str
     metrics: list[MetricVerdict]
@@ -49,6 +52,7 @@ class CategoryVerdict:
 
 
 @dataclass
+# The verdict on one regulatory control (e.g. EU AI Act Art. 15(5)), with the reason for a fail or a gap.
 class ControlVerdict:
     control: Control
     status: str  # "pass" | "fail" | "not_evidenced"
@@ -58,6 +62,7 @@ class ControlVerdict:
 
 
 @dataclass
+# Everything the gate decided in one run: when, which regimes and demos, and all the verdicts.
 class GateReport:
     run_id: str
     timestamp: str
@@ -85,16 +90,21 @@ def build_report(
     run_id: str | None = None,
 ) -> GateReport:
     """Judge the raw results of the demos that ran. ``evidence`` maps demo name to its main() result."""
+    # Reject a --fail-under override for a metric that does not exist.
     unknown = set(overrides or {}) - set(METRICS)
     if unknown:
         raise ValueError(f"unknown metric(s) {sorted(unknown)}; valid: {', '.join(METRICS)}")
+    # Default limits, with any overrides on top ("|" merges two dicts; the right-hand one wins).
     limits = {name: spec.limit for name, spec in METRICS.items()} | (overrides or {})
+    # Which regime packs to judge against, and which demos actually ran (in the fixed order of DEMOS).
     selected = resolve_regimes(regimes)
     ran = [demo for demo in DEMOS if demo in evidence]
 
+    # Step 1: ask each demo's reader for its numbers.
     readings: list[Reading] = []
     for demo in ran:
         readings.extend(READERS[demo](evidence[demo]))
+    # Step 2: judge each number against its limit and file it under its category.
     by_category: dict[str, list[MetricVerdict]] = {}
     for reading in readings:
         spec = METRICS[reading.name]
@@ -112,11 +122,13 @@ def build_report(
         )
     # A category is within tolerance when none of its metrics breaches.
     category_verdicts = [CategoryVerdict(c, by_category[c]) for c in CATEGORIES if c in by_category]
+    # The set of categories with at least one breach.
     breaching = {v.category for v in category_verdicts if not v.within}
 
     control_verdicts: list[ControlVerdict] = []
     # not_evidenced if a demo it needs did not run; otherwise fail if one of its categories breached.
     for control in controls_for_regimes(selected):
+        # Demos this control needs that did not run. "accepted" is True when all of them were declared out of scope.
         missing = [stage for stage in control.stages if stage not in ran]
         if missing:
             control_verdicts.append(
@@ -128,9 +140,11 @@ def build_report(
                 )
             )
             continue
+        # All evidence present: the control fails if any of its categories breached, otherwise it passes.
         breached = [c for c in control.categories if c in breaching]
         control_verdicts.append(ControlVerdict(control, "fail" if breached else "pass", breached))
 
+    # Stamp the report with the current UTC time; the run id is built from it unless one was given.
     now = datetime.now(UTC)
     return GateReport(
         run_id=run_id or now.strftime("gate-%Y%m%dT%H%M%SZ"),
@@ -144,6 +158,7 @@ def build_report(
     )
 
 
+# JSON-friendly number: None stays None, infinity becomes "inf", everything else is rounded to 4 decimals.
 def _number(value: float | None) -> float | str | None:
     if value is None:
         return None
@@ -152,6 +167,7 @@ def _number(value: float | None) -> float | str | None:
     return round(float(value), 4)
 
 
+# The whole report as plain dicts and lists, ready for json.dumps.
 def to_dict(report: GateReport) -> dict:
     return {
         "run_id": report.run_id,
@@ -171,6 +187,7 @@ def to_dict(report: GateReport) -> dict:
                         "value": _number(m.value),
                         "limit": m.limit,
                         "breach": m.breach,
+                        # Add a "p_value" key only for metrics that have one.
                         **({"p_value": _number(m.p_value)} if m.p_value is not None else {}),
                         "description": m.description,
                     }
@@ -198,10 +215,12 @@ def to_dict(report: GateReport) -> dict:
     }
 
 
+# Write the report as indented JSON.
 def write_json(report: GateReport, path: Path) -> None:
     path.write_text(json.dumps(to_dict(report), indent=2) + "\n", encoding="utf-8")
 
 
+# Number for the Markdown table: whole numbers without decimals, others with three.
 def _shown(value: float | None) -> str:
     if value is None:
         return "not measured"
@@ -212,6 +231,8 @@ def _shown(value: float | None) -> str:
     return f"{value:.3f}"
 
 
+# Write the human-readable report: header, tolerance table, one control table per regulation,
+# what must be fixed, and the disclaimer.
 def write_markdown(report: GateReport, path: Path) -> None:
     badge = "PASS" if report.passed else "FAIL"
     lines = [
@@ -234,6 +255,7 @@ def write_markdown(report: GateReport, path: Path) -> None:
         "| Category | Metric | Demo | Value | Tolerance | Within |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
+    # One table row per metric, with the p-value next to the value when there is one.
     for v in report.category_verdicts:
         for m in v.metrics:
             value = _shown(m.value)
@@ -251,6 +273,7 @@ def write_markdown(report: GateReport, path: Path) -> None:
         "`recommendation` = the GRAIMATTER green paper._",
         "",
     ]
+    # One table per regulation, listing its controls and their status.
     for regulation in regulations(selected):
         lines += [f"### {regulation}", "", "| Ref | Control | Binding | Status |", "| --- | --- | --- | --- |"]
         for v in report.control_verdicts:
@@ -265,6 +288,7 @@ def write_markdown(report: GateReport, path: Path) -> None:
             lines.append(f"| {v.control.ref} | {v.control.label} | {v.control.binding} | {status} |")
         lines.append("")
 
+    # "Remediation required": every failed control, and every gap not declared out of scope.
     failures = [v for v in report.control_verdicts if v.status == "fail"]
     gaps = [v for v in report.control_verdicts if v.status == "not_evidenced" and not v.accepted]
     if failures or gaps:

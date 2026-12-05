@@ -13,6 +13,7 @@ import pytest
 from stego_demo import behaviour, defences, weights
 
 
+# Hide a payload in 5,000 random weights and read back exactly the same bytes.
 def test_lsb_round_trip_is_exact():
     rng = np.random.default_rng(0)
     w = rng.standard_normal(5000).astype(np.float32)
@@ -21,6 +22,7 @@ def test_lsb_round_trip_is_exact():
     assert weights.extract(stego, bits_per_weight=8) == payload
 
 
+# The largest change to any weight is far smaller than the weights' typical size.
 def test_lsb_change_is_tiny():
     rng = np.random.default_rng(1)
     w = rng.standard_normal(5000).astype(np.float32)
@@ -29,6 +31,7 @@ def test_lsb_change_is_tiny():
     assert weights.max_abs_shift(w, stego) < 1e-3 * float(np.std(w))
 
 
+# 10 weights x 8 bits cannot hold 100 bytes: embed() must refuse.
 def test_payload_too_big_raises():
     w = np.zeros(10, dtype=np.float32)
     with pytest.raises(ValueError):
@@ -43,6 +46,7 @@ def test_payload_too_big_raises():
         lambda s: defences.add_noise(s, 0.001, np.random.default_rng(2)),
     ],
 )
+# After any of the three transforms, the payload no longer comes back (and extract() does not crash).
 def test_defences_destroy_the_weight_channel(transform):
     rng = np.random.default_rng(3)
     w = rng.standard_normal(5000).astype(np.float32)
@@ -53,6 +57,7 @@ def test_defences_destroy_the_weight_channel(transform):
     assert weights.extract(cleaned, bits_per_weight=8) != payload
 
 
+# Train a network with the triggers planted; every bit and the full message come back from its answers.
 def test_behavioural_channel_round_trips():
     rng = np.random.default_rng(4)
     from sklearn.neural_network import MLPClassifier

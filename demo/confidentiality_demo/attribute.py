@@ -30,6 +30,7 @@ import numpy as np
 
 from .membership import confidence_in_truth
 
+# Type of a predict_proba function: rows in, class probabilities out.
 ProbaFn = Callable[[np.ndarray], np.ndarray]
 
 SMOKER = 5  # column of the smoker flag in the cohort (graimatter_demo/cohort.py)
@@ -42,6 +43,7 @@ def guess_field(predict_proba: ProbaFn, rows: np.ndarray, outcomes: np.ndarray,
     Two queries per person (one per value). The true value in ``rows[:, column]`` is
     overwritten before asking, so the guess cannot peek at it.
     """
+    # One list of confidences per candidate value (here two: non-smoker and smoker).
     scores = []
     for value in values:
         filled = rows.copy()
@@ -50,6 +52,7 @@ def guess_field(predict_proba: ProbaFn, rows: np.ndarray, outcomes: np.ndarray,
     scores = np.vstack(scores)  # one row per candidate value, one column per person
     best = np.asarray(values)[scores.argmax(axis=0)]  # step 3: the value the model is surer about
     tie = scores.max(axis=0) == scores.min(axis=0)  # every value scored the same: no hint
+    # Where the two confidences tie, answer -1 (abstain); otherwise the better value.
     return np.where(tie, -1, best)
 
 
@@ -60,6 +63,7 @@ def success(guesses: np.ndarray, truth: np.ndarray) -> dict:
     field and the number can be compared directly between members and strangers.
     """
     return {
+        # Mean of True/False = share of True. An abstention (-1) never equals the truth, so it counts as a miss.
         "correct": float((guesses == truth).mean()),
         "abstained": float((guesses == -1).mean()),
     }

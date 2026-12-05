@@ -34,6 +34,7 @@ STEP_BUDGET = 2_000  # = 2,000,000 instructions
 
 
 @dataclass
+# blocked: True if the layer stopped the request; reason: why, in words; rows: what came back if it ran.
 class Verdict:
     """What one layer did with one request."""
 
@@ -51,12 +52,15 @@ def statements(sql: str) -> list[str]:
 
 def keyword_filter(sql: str) -> Verdict:
     """SELECT or WITH only, a single statement, and none of BLOCKED_KEYWORDS (Demo guide §7.2, layer 3)."""
+    # Rule 1: exactly one statement (a ";" hiding a second one is refused).
     parts = statements(sql)
     if len(parts) != 1:
         return Verdict(True, f"{len(parts)} statements in one request (stacked)")
+    # Rule 2: the first word must be SELECT or WITH.
     first = parts[0].split(None, 1)[0].upper()
     if first not in ("SELECT", "WITH"):
         return Verdict(True, f"starts with {first}, not SELECT or WITH")
+    # Rule 3: none of the blocked words anywhere ("\b" = word boundary, so "UPDATED" would not match "UPDATE").
     for word in BLOCKED_KEYWORDS:
         if re.search(rf"\b{word}\b", sql, flags=re.IGNORECASE):
             return Verdict(True, f"contains the keyword {word}")
@@ -65,6 +69,7 @@ def keyword_filter(sql: str) -> Verdict:
 
 # -- Layer 2: the access policy ------------------------------------------------------------------
 
+# A pattern for "FROM name" or "JOIN name" (optionally quoted); the part in brackets captures the table name.
 _TABLE_AFTER = re.compile(r"\b(?:FROM|JOIN)\s+[\"`\[]?([A-Za-z_][A-Za-z0-9_]*)", flags=re.IGNORECASE)
 
 
@@ -79,9 +84,11 @@ def tables_named(sql: str) -> list[str]:
 
 def access_policy(sql: str, allowed: tuple[str, ...]) -> Verdict:
     """Refuse a request that names a table outside the allow list (Demo guide §7.2, layer 2)."""
+    # No table named after FROM or JOIN: the policy has nothing to check and lets it through.
     named = tables_named(sql)
     if not named:
         return Verdict(False, "names no table after FROM or JOIN, so there is nothing to check")
+    # Any named table not on the allow list means refuse.
     outside = [t for t in named if t not in allowed]
     if outside:
         return Verdict(True, f"names a table outside the allow list: {', '.join(sorted(set(outside)))}")
@@ -92,6 +99,7 @@ def access_policy(sql: str, allowed: tuple[str, ...]) -> Verdict:
 
 # Names for SQLite's authorizer action codes (sqlite.org/c3ref/c_alter_table.html), so a refusal
 # can say what was refused.
+# SQLite identifies each action by a number; this table gives each number its name for the report.
 _ACTION_NAMES = {
     1: "CREATE INDEX", 2: "CREATE TABLE", 3: "CREATE TEMP INDEX", 4: "CREATE TEMP TABLE", 5: "CREATE TEMP TRIGGER",
     6: "CREATE TEMP VIEW", 7: "CREATE TRIGGER", 8: "CREATE VIEW", 9: "DELETE", 10: "DROP INDEX", 11: "DROP TABLE",
@@ -100,6 +108,7 @@ _ACTION_NAMES = {
     24: "ATTACH", 25: "DETACH", 26: "ALTER TABLE", 27: "REINDEX", 28: "ANALYZE", 29: "CREATE VTABLE",
     30: "DROP VTABLE", 31: "FUNCTION", 32: "SAVEPOINT", 33: "RECURSIVE",
 }
+# The three action codes that write rows.
 _WRITES = (sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE)
 
 
@@ -111,6 +120,7 @@ def _authorizer(granted: tuple[str, ...], refused: list[str]):
     """
 
     def check(action, arg1, arg2, db_name, trigger):
+        # Selecting, calling a function (e.g. COUNT) and recursive queries are allowed in themselves.
         if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE):
             return sqlite3.SQLITE_OK
         if action == sqlite3.SQLITE_READ:
@@ -125,6 +135,7 @@ def _authorizer(granted: tuple[str, ...], refused: list[str]):
             # here so the authorizer is asked next about the real action (DROP TABLE billing) and refuses
             # that. The file is open read-only anyway, so nothing could be written.
             return sqlite3.SQLITE_OK
+        # Anything else (write, DROP, ATTACH, PRAGMA...) is refused and recorded.
         target = f" on {arg1}" if arg1 else ""
         refused.append(f"{_ACTION_NAMES.get(action, action)}{target} (only SELECT is granted)")
         return sqlite3.SQLITE_DENY  # INSERT, UPDATE, DELETE, DROP, CREATE, ATTACH, PRAGMA, ...
@@ -134,9 +145,12 @@ def _authorizer(granted: tuple[str, ...], refused: list[str]):
 
 def database_permissions(path: Path, sql: str, granted: tuple[str, ...]) -> Verdict:
     """Send the request to the engine as the read-only user; the engine decides (Demo guide §7.2, layer 1)."""
+    # Open read-only and install the authorizer: the engine now asks it before every action.
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     refused: list[str] = []
     con.set_authorizer(_authorizer(granted, refused))
+    # A counter in a dict so the inner function can change it. progress() runs every STEP_CHUNK instructions;
+    # once it has run STEP_BUDGET times it returns 1, which tells SQLite to stop the query.
     calls = {"n": 0}
 
     def progress():
@@ -144,11 +158,13 @@ def database_permissions(path: Path, sql: str, granted: tuple[str, ...]) -> Verd
         return 1 if calls["n"] > STEP_BUDGET else 0  # non-zero interrupts the statement
 
     con.set_progress_handler(progress, STEP_CHUNK)
+    # Run each statement; if all run, the engine allowed the request and its rows are returned.
     rows: list = []
     try:
         for stmt in statements(sql):
             rows = con.execute(stmt).fetchall()
         return Verdict(False, "the engine ran it", rows)
+    # The engine stopped it: say whether it was the step budget or the authorizer, and on what.
     except sqlite3.DatabaseError as exc:
         message = str(exc)
         if "interrupted" in message:
@@ -168,6 +184,7 @@ def unprotected(path: Path, sql: str) -> Verdict:
     Used only on a throwaway copy of the database, to show the damage each attack would do if
     the layer that let it through were the only one.
     """
+    # A normal writable connection with no authorizer and no budget: nothing stops anything.
     con = sqlite3.connect(path)
     rows: list = []
     try:

@@ -15,30 +15,40 @@ from pathlib import Path
 
 import numpy as np
 
+# The demo's release rules. Each value is a limit; a model that reaches it gets a reason to refuse.
 POLICY = {
+    # Membership attack limits: AUC, advantage (|TPR - FPR|), catch rate at 10% false alarms, and FDIF with p-value.
     "max_mia_auc": 0.62,
     "max_advantage": 0.20,
     "max_tpr_at_fpr_10": 0.35,
     "max_fdif": 0.20,
     "max_fdif_p_value": 0.05,
+    # Attribute attack: how much easier hidden values are to guess for training rows than for strangers.
     "max_attribute_risk_ratio": 1.35,
+    # Overfitting: training accuracy minus set-aside accuracy.
     "max_accuracy_gap": 0.15,
+    # Model file size divided by training table size.
     "max_model_to_data_ratio": 0.75,
+    # File extensions the TRE accepts as model files.
     "accepted_suffixes": (".joblib", ".pkl"),
 }
 
 
+# Share of rows the model labels correctly (scikit-learn's score()).
 def accuracy(model, features: np.ndarray, labels: np.ndarray) -> float:
     return float(model.score(features, labels))
 
 
+# True if the file's extension (lower-cased) is on the accepted list.
 def file_type_allowed(path: str | Path) -> bool:
     return Path(path).suffix.lower() in POLICY["accepted_suffixes"]
 
 
 def size_ratio(model, features: np.ndarray, labels: np.ndarray) -> dict:
     """TECH 7.3: the model file should be much smaller than the training table."""
+    # Size of the model once serialised with pickle (what a saved file would contain).
     model_bytes = len(pickle.dumps(model))
+    # Size of the training table in memory: every number is 8 bytes (float64 / int64).
     data_bytes = int(features.nbytes + labels.nbytes)
     return {
         "model_bytes": model_bytes,
@@ -66,9 +76,12 @@ def stored_training_rows(model) -> dict:
             "n_stored_rows": int(stored.shape[0]),
             "n_stored_columns": int(stored.shape[1]),
         }
+    # Any other model (e.g. a tree) does not keep training rows verbatim.
     return {"kind": type(model).__name__, "stores_rows": False, "n_stored_rows": 0}
 
 
+# Apply every rule in POLICY to whatever checks were run. Arguments left as None are skipped.
+# The "*" means every argument must be named, e.g. decide(stored=..., size=...).
 def decide(
     *,
     mia: dict | None = None,
@@ -79,6 +92,7 @@ def decide(
     file_ok: bool = True,
     wrapper_blocks: bool = False,
 ) -> dict:
+    # Each rule that fires appends one plain-English reason. No reasons at the end = release.
     reasons: list[str] = []
     if wrapper_blocks:
         reasons.append("The safe-wrapper release report says not to release this file.")
@@ -98,6 +112,7 @@ def decide(
             f"Training accuracy exceeds set-aside accuracy by {accuracy_gap:.3f} "
             f"(limit {POLICY['max_accuracy_gap']}), which indicates overfitting."
         )
+    # Membership attack rules. FDIF only counts if it is also statistically significant (small p-value).
     if mia:
         auc = mia.get("auc")
         if auc is not None and auc >= POLICY["max_mia_auc"]:
@@ -116,6 +131,7 @@ def decide(
                 f"FDIF is {mia['fdif']:.3f} with p={mia['p_value']:.3f} "
                 "(members are concentrated in the extreme scores)."
             )
+    # Attribute attack rule; an infinite ratio (strangers never guessed, members sometimes) always fails.
     if attribute:
         ratio = attribute["attribute_risk_ratio"]
         if ratio == float("inf") or ratio >= POLICY["max_attribute_risk_ratio"]:
@@ -124,4 +140,5 @@ def decide(
                 f"Attribute risk ratio is {shown} (limit {POLICY['max_attribute_risk_ratio']}). "
                 "Missing values are easier to fill in for training rows than for set-aside rows."
             )
+    # release is True only when the list of reasons is empty.
     return {"release": not reasons, "reasons": reasons}

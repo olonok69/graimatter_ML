@@ -12,6 +12,8 @@ sacroml/sacroml_report.txt; speaker notes carry the definitions.
 """
 from __future__ import annotations
 
+# Standard library: io for in-memory image buffers, os for paths. Third-party: cairosvg turns the SVG figures
+# into PNG, Pillow crops them, python-pptx builds the slides.
 import io
 import os
 
@@ -23,15 +25,18 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
+# HERE is docs/; the figures come from docs/guide/img/en and the deck is written to docs/Adversarial_ML.pptx.
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.join(HERE, "guide", "img", "en")
 OUT = os.path.join(HERE, "Adversarial_ML.pptx")
 
 
+# "#0F1B2D" -> the colour object python-pptx expects.
 def rgb(h):
     return RGBColor.from_string(h.lstrip("#"))
 
 
+# Same palette as the figures; fonts; and the left margin and content width of every slide, in inches.
 NAVY, INK, MUTED, BODY = "#0F1B2D", "#1B2433", "#5F6979", "#3A4556"
 ORANGE, PEACH, PEACHBG = "#B4521A", "#F2A35E", "#FBE9DC"
 CREAM, CARD, BORDER = "#F6F5F0", "#FDFCF9", "#E2DFD6"
@@ -44,14 +49,17 @@ LEFT, WIDTH = 0.89, 11.55
 CROP = {"fig04_metrics": 58, "fig08_wrapper": 60, "fig11_two_demos": 58}
 
 
+# A thin wrapper over python-pptx: one method per kind of element, so each slide below is a few short calls.
 class Deck:
     def __init__(self):
+        # A 16:9 presentation (13.333 x 7.5 inches), using the built-in "Title Only" layout for every slide.
         self.prs = Presentation()
         self.prs.slide_width, self.prs.slide_height = Inches(13.333), Inches(7.5)
         self.layout = self.prs.slide_layouts[5]  # "Title Only": keeps a real title for the outline
         self.prefix = ""  # prepended to every kicker, e.g. "PART 3 · "
 
     # -- primitives --------------------------------------------------------------------
+    # A new slide: background colour, the title (smaller font if it is long) and the small "kicker" line above it.
     def slide(self, kicker, title, dark=False, title_size=None):
         if title_size is None:
             title_size = 30 if len(title) <= 56 else 27
@@ -97,6 +105,8 @@ class Deck:
                 r.font.color.rgb = rgb(color)
         return box
 
+    # A filled shape (rounded rectangle by default), with no shadow, an optional 1 pt border and a small corner
+    # radius.
     def rect(self, s, x, y, w, h, fill, line=None, shape=MSO_SHAPE.ROUNDED_RECTANGLE):
         r = s.shapes.add_shape(shape, Inches(x), Inches(y), Inches(w), Inches(h))
         r.fill.solid()
@@ -114,18 +124,23 @@ class Deck:
             r.adjustments[0] = min(0.08, 0.12 / min(w, h))
         return r
 
+    # A card: a rectangle with a bold title and body text; the body moves down one line if the title wraps.
     def card(self, s, x, y, w, h, title, body, dark=False, fill=None, tcolor=None, tsize=16, bsize=13):
         self.rect(s, x, y, w, h, fill or (NAVY if dark else CARD), None if (dark or fill) else BORDER)
         self.text(s, x + 0.22, y + 0.2, w - 0.44, 0.4, title, tsize, tcolor or (PEACH if dark else NAVY), True)
         self.text(s, x + 0.22, y + 0.2 + 0.3 * (1 + (len(title) * tsize * 0.0075 > w - 0.44)), w - 0.44, h - 0.6,
                   body, bsize, "#D9DEE6" if dark else BODY)
 
+    # Small grey line at the bottom of the slide (sources, guide sections).
     def footer(self, s, text, dark=False):
         self.text(s, LEFT, 6.82, WIDTH, 0.3, text, 12, "#9AA7B8" if dark else MUTED)
 
+    # Speaker notes (what the presenter says), shown in PowerPoint's notes pane.
     def notes(self, s, text):
         s.notes_slide.notes_text_frame.text = text
 
+    # Place a figure: render the SVG to PNG, crop off its own header (the slide title replaces it),
+    # scale it to fit the box keeping its proportions, and centre it unless `left` is given.
     def image(self, s, name, top=2.2, max_h=4.45, max_w=WIDTH, left=None):
         png = cairosvg.svg2png(url=os.path.join(IMG, name + ".svg"), output_width=2000)
         im = Image.open(io.BytesIO(png))
@@ -141,6 +156,8 @@ class Deck:
         s.shapes.add_picture(buf, Inches(x), Inches(top), Inches(w), Inches(h))
         return h
 
+    # A table from a list of rows (the first row is the header); `highlight` colours chosen cells,
+    # e.g. {(2, 3): REDBG}. Header row and first column are bold.
     def table(self, s, x, y, w, rows, col_w, size=13, header_fill=NAVY, row_h=0.4, highlight=None):
         shape = s.shapes.add_table(len(rows), len(rows[0]), Inches(x), Inches(y), Inches(w), Inches(row_h * len(rows)))
         tbl = shape.table
@@ -171,6 +188,7 @@ class Deck:
                         r.font.color.rgb = rgb(CREAM if i == 0 else (NAVY if j == 0 else BODY))
         return tbl
 
+    # A row of small rounded labels; each one's width follows the length of its text.
     def chips(self, s, x, y, labels, dark=True):
         for lab in labels:
             w = 0.3 + len(lab) * 0.095
@@ -178,15 +196,19 @@ class Deck:
             self.text(s, x, y, w, 0.44, lab, 14, CREAM if dark else NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
             x += w + 0.16
 
+    # Clear author fields in the file properties and write the .pptx.
     def save(self):
         props = self.prs.core_properties
         props.title, props.author, props.last_modified_by, props.comments = "Adversarial machine learning", "", "", ""
         self.prs.save(OUT)
 
 
+# Build every slide in order. Each slide is marked "# Slide N · title" with the same number as the
+# presenter guide, so you can jump from a slide to its code. d.prefix sets the "PART N · " kicker prefix.
 def build():
     d = Deck()
 
+    # Slide 1 · Adversarial machine learning: attacks, frameworks and a high-trust case (Presenter guide, slide 1)
     s = d.slide("NIST AI 100-2e2025 · MITRE ATLAS · OWASP · EU AI ACT · UK CODE OF PRACTICE",
                 "Adversarial machine learning: attacks, frameworks and a high-trust case", dark=True, title_size=40)
     s.shapes.title.top, s.shapes.title.height = Inches(1.95), Inches(2.2)
@@ -204,6 +226,7 @@ def build():
             "paper on releasing models from trusted research environments. Fourth, every attack class in detail, with each demo "
             "run section by section. Nothing in the demos is a real patient.")
 
+    # Slide 2 · Six videos: attacks, frameworks, a case, the detail, a defence (Presenter guide, slide 2)
     s = d.slide("AGENDA", "Six videos: attacks, frameworks, a case, the detail, a defence")
     agenda = [
         ("1 · Attacks", "NIST taxonomy, evasion, poisoning, privacy, supply chain, generative AI, real incidents, "
@@ -240,6 +263,7 @@ def build():
 
     d.prefix = "PART 1 · "
 
+    # Slide 3 · A model adds attack surface that classic security does not cover (Presenter guide, slide 3)
     s = d.slide("WHY", "A model adds attack surface that classic security does not cover")
     why = [
         ("The data", "Whoever can add or change training rows can steer the model: poisoning and backdoors. Web-scale "
@@ -263,6 +287,7 @@ def build():
             "of them let an attacker fool, copy or interrogate the model. NIST is blunt that there is no general fix, so "
             "the practice is to test against attacks.")
 
+    # Slide 4 · Where attacks land in the life of a model (Presenter guide, slide 4)
     s = d.slide("NIST AI 100-2 · STAGES AND CAPABILITIES", "Where attacks land in the life of a model")
     d.image(s, "figA1_lifecycle", top=2.15, max_h=4.55)
     d.footer(s, "NIST AI 100-2e2025 §2.1.1 (stages) and §2.1.3 (capabilities). GRAIMATTER band: §10.1 of the green paper.")
@@ -272,6 +297,7 @@ def build():
             "this picture: the model file and the queries made to it, and only the privacy objective. That is why demo 3 "
             "exists: it covers the integrity attacks that a TRE's checks would not see.")
 
+    # Slide 5 · Three attacker objectives: availability, integrity, privacy (Presenter guide, slide 5)
     s = d.slide("NIST AI 100-2 · TAXONOMY", "Three attacker objectives: availability, integrity, privacy")
     d.image(s, "figA2_taxonomy", top=2.15, max_h=4.55)
     d.footer(s, "The CIA triad in NIST's words: privacy = confidentiality (§2.1.2). NIST AI 100-2e2025, Taxonomy Index (pp. x-xi) and §2.1.2.")
@@ -281,6 +307,7 @@ def build():
             "hidden, about the training data or about the model itself. Each class has an identifier, so a test report "
             "can say NISTAML.033 rather than 'some privacy attack'. Highlighted boxes are the ones our demos run.")
 
+    # Slide 6 · What the attacker can touch, and how much they know (Presenter guide, slide 6)
     s = d.slide("NIST AI 100-2 · CAPABILITIES AND KNOWLEDGE", "What the attacker can touch, and how much they know")
     rows = [["Capability (NIST §2.1.3)", "Typical attack", "In this repository"],
             ["Training data control", "Data poisoning, backdoor", "Demo 3: backdoor from 1-5% of rows"],
@@ -301,6 +328,7 @@ def build():
             "adversary. In a TRE the white-box case is real: once the model file is released, anyone who obtains it has "
             "full access. The demo 3 attacks are black box: they see only the predicted label.")
 
+    # Slide 7 · Evasion: change the input, keep the model (Presenter guide, slide 7)
     s = d.slide("EVASION · NISTAML.022 / .025 · DEMO 3", "Evasion: change the input, keep the model")
     d.image(s, "figA3_evasion", top=2.2, max_h=4.0)
     d.footer(s, "demo/output/aml_report.txt, section 1. NIST AI 100-2e2025 §2.2 (real-world cases §2.2.4, mitigations §2.2.5).")
@@ -314,6 +342,7 @@ def build():
             "blurring, not optimisation. The three defences NIST rates as resilient, adversarial training, randomised "
             "smoothing and formal verification, all cost accuracy.")
 
+    # Slide 8 · Poisoning: 2% of rows plant an invisible backdoor (Presenter guide, slide 8)
     s = d.slide("POISONING · NISTAML.023 · DEMO 3", "Poisoning: 2% of rows plant an invisible backdoor")
     d.image(s, "figA5_backdoor", top=2.2, max_h=4.2)
     d.footer(s, "demo/output/aml_report.txt, section 3. NIST AI 100-2e2025 §2.3 (backdoors §2.3.3, real world §2.3.5).")
@@ -328,6 +357,7 @@ def build():
             "near-duplicate ransomware samples sent to VirusTotal. All three exploited models that keep learning after "
             "release.")
 
+    # Slide 9 · Privacy attacks: learn the training data, or the model itself (Presenter guide, slide 9)
     s = d.slide("PRIVACY · NISTAML.03", "Privacy attacks: learn the training data, or the model itself")
     priv = [
         ("Membership inference · .033", "Was this person in the training set? Demos 1 and 2.", True),
@@ -356,6 +386,7 @@ def build():
             "bound for membership and reconstruction but not for extraction; empirical auditing with attacks; query "
             "limits, which a determined attacker can get around; and machine unlearning.")
 
+    # Slide 10 · Extraction: 200 queries copy a simple model (Presenter guide, slide 10)
     s = d.slide("EXTRACTION · NISTAML.031 · DEMO 3", "Extraction: 200 queries copy a simple model")
     d.image(s, "figA4_extraction", top=2.15, max_h=4.4)
     d.footer(s, "demo/output/aml_report.txt, section 2. NIST AI 100-2e2025 §2.4.4 and §2.4.5. QueryGate: demo 1 (TECH 16).")
@@ -367,6 +398,7 @@ def build():
             "refuses the 1,000-row request, but 200 rows were already enough for a close copy. NIST says the same: query "
             "limits can be circumvented by well-resourced attackers.")
 
+    # Slide 11 · Supply chain: four tampered files pass the usual check (Presenter guide, slide 11)
     s = d.slide("SUPPLY CHAIN · NISTAML.051 · DEMO 4", "Supply chain: four tampered files pass the usual check")
     rows = [["Tampered on the mirror", "Usual check", "Pin", "Scan or floor"],
             ["Swapped model, 2% backdoor poison", "accuracy 0.627 vs 0.635: passes", "refuses", "passes"],
@@ -399,6 +431,7 @@ def build():
             "proves nothing. NIST calls robustness to supply-chain model poisoning a critical open problem; treat a "
             "supplied model as untrusted.")
 
+    # Slide 12 · Generative AI: the input channel is also the instruction channel (Presenter guide, slide 12)
     s = d.slide("GENERATIVE AI · NIST §3 · OWASP LLM TOP 10", "Generative AI: the input channel is also the instruction channel")
     llm = ["LLM01 Prompt injection", "LLM02 Sensitive information disclosure", "LLM03 Supply chain",
            "LLM04 Data and model poisoning", "LLM05 Improper output handling", "LLM06 Excessive agency",
@@ -423,6 +456,7 @@ def build():
             "runs garak, AgentDojo and PyRIT against a model or agent and fails CI when an attack-success rate passes its "
             "tolerance, with each finding mapped to EU AI Act, DORA, FCA and NIST controls.")
 
+    # Slide 13 · It has happened outside the lab (Presenter guide, slide 13)
     s = d.slide("REAL INCIDENTS · MITRE ATLAS CASE STUDIES", "It has happened outside the lab")
     rows = [["ATLAS", "Case", "Class", "Year"],
             ["CS0009", "Tay: a chatbot learned abuse from coordinated tweets, taken down within 24 hours", "Poisoning", "2016"],
@@ -443,6 +477,7 @@ def build():
             "be. Google Photos is extraction from a shipped app. EchoLeak is indirect prompt injection with no user action. "
             "ATLAS labels each case as an incident in the wild or an exercise by researchers; the footer says which.")
 
+    # Slide 14 · JADEPUFFER: when the agent is the attacker (Presenter guide, slide 14)
     s = d.slide("REAL INCIDENTS · AGENTIC RANSOMWARE · SYSDIG, JULY 2026", "JADEPUFFER: when the agent is the attacker")
     steps = [("Way in", "An internet-facing Langflow server (an agent orchestrator), CVE-2025-3248: Python runs with no login"),
              ("Loot", "Sweeps LLM provider keys, cloud and database credentials; reads MinIO buckets with default logins"),
@@ -477,6 +512,7 @@ def build():
             "seconds. Two caveats: how autonomous it was is disputed, since some reports say a human was still behind "
             "it, and it is not a NIST class, because here AI is the attacker, not the target.")
 
+    # Slide 15 · Every defence has a cost or a gap (Presenter guide, slide 15)
     s = d.slide("MITIGATIONS · NIST AI 100-2", "Every defence has a cost or a gap")
     rows = [["Attack", "Mitigations NIST lists", "Limit NIST notes"],
             ["Evasion", "Adversarial training, randomised smoothing, formal verification",
@@ -503,6 +539,7 @@ def build():
 
     d.prefix = "PART 2 · "
 
+    # Slide 16 · Describe, prioritise, require: five frameworks (Presenter guide, slide 16)
     s = d.slide("FRAMEWORKS", "Describe, prioritise, require: five frameworks")
     d.image(s, "figA6_frameworks", top=2.15, max_h=4.5)
     d.footer(s, "Sources and dates on the following slides and in the references.")
@@ -514,6 +551,7 @@ def build():
             "from November 2023, are the predecessor of that code. GRAIMATTER is a domain framework: it goes deep on one "
             "branch, privacy, for one setting.")
 
+    # Slide 17 · OWASP: two top-ten lists for the people who build (Presenter guide, slide 17)
     s = d.slide("OWASP", "OWASP: two top-ten lists for the people who build")
     ml = [["OWASP ML Security Top 10 (2023, draft)", "Here"],
           ["ML01 Input manipulation", "demo 3"], ["ML02 Data poisoning", "demo 3"], ["ML03 Model inversion", "demos 1-2"],
@@ -534,6 +572,7 @@ def build():
             "a draft and dates from 2023, so treat it as a checklist rather than a standard. The LLM list from 2025 is "
             "more current and is the one most teams building chat or agent products use.")
 
+    # Slide 18 · EU AI Act, Art. 15: resisting attacks is a legal duty (Presenter guide, slide 18)
     s = d.slide("EU AI ACT · ARTICLE 15", "EU AI Act, Art. 15: resisting attacks is a legal duty")
     d.card(s, LEFT, 2.15, 7.0, 1.15, "15(1) Accuracy, robustness, cybersecurity", "An appropriate level of each, and "
            "consistent performance throughout the lifecycle.", bsize=13)
@@ -558,6 +597,7 @@ def build():
             "showing that it is means testing it against extraction and inference attacks, which is the GRAIMATTER "
             "approach. This is a summary, not legal advice.")
 
+    # Slide 19 · UK: a code of practice that became a European standard (Presenter guide, slide 19)
     s = d.slide("UK · CODE OF PRACTICE · ETSI EN 304 223", "UK: a code of practice that became a European standard")
     phases = [("Design", "1 Awareness · 2 Secure by design · 3 Threats and risks · 4 Human responsibility"),
               ("Development", "5 Assets · 6 Infrastructure · 7 Supply chain · 8 Document data, models, prompts · "
@@ -592,6 +632,7 @@ def build():
             "The code builds on the NCSC and CISA guidelines of November 2023, endorsed by agencies from 18 countries. The "
             "UK AI Security Institute also co-authored the NIST report.")
 
+    # Slide 20 · One attack, five names: a crosswalk (Presenter guide, slide 20)
     s = d.slide("CROSSWALK", "One attack, five names: a crosswalk")
     rows = [["Attack", "NIST AI 100-2", "OWASP", "MITRE ATLAS", "EU AI Act 15(5)", "UK Code", "Here"],
             ["Evasion", "NISTAML.022, .025", "ML01", "AML.T0015", "adversarial examples", "3.1, 9", "demo 3"],
@@ -614,6 +655,7 @@ def build():
 
     d.prefix = ""
 
+    # Slide 21 · GRAIMATTER: models leaving a trusted research environment (Presenter guide, slide 21)
     s = d.slide("PART 3 · A HIGH-TRUST CASE", "GRAIMATTER: models leaving a trusted research environment", dark=True,
                 title_size=40)
     d.rect(s, 0, 0, 0.17, 7.5, ORANGE, shape=MSO_SHAPE.RECTANGLE)
@@ -633,6 +675,7 @@ def build():
 
     d.prefix = "PART 3 · "
 
+    # Slide 22 · The export is the model, not a table of patients (Presenter guide, slide 22)
     s = d.slide("THE PROBLEM", "The export is the model, not a table of patients")
     d.image(s, "fig01_leaks", top=2.25, max_h=4.2)
     d.footer(s, "Paper §10.1 and §10.1.5 (pp. 35, 39-40). Demo numbers: demo/output/demo_report.txt, sections 4 and 6.")
@@ -643,6 +686,7 @@ def build():
             "demo's deep tree is 18 KB against a 68 KB training table and still has a leaf of one row. The paper also "
             "warns that a malicious researcher could hide data inside the many numbers of a model, like steganography.")
 
+    # Slide 23 · Check the file before it leaves, then limit its queries (Presenter guide, slide 23)
     s = d.slide("TECH 4 · TWO FAMILIES OF CONTROL", "Check the file before it leaves, then limit its queries")
     d.image(s, "fig00_overview", top=2.2, max_h=4.45)
     d.footer(s, "TECH 4 (p. 42). Risk types RT1-RT3 from the executive summary (p. 23).")
@@ -653,6 +697,7 @@ def build():
             "saves too much in the file. RT2 is a malicious researcher who hides data on purpose. RT3 is an outside "
             "attacker who gets hold of the released model.")
 
+    # Slide 24 · Five sets of recommendations; the demos cover TECH (Presenter guide, slide 24)
     s = d.slide("THE PAPER", "Five sets of recommendations; the demos cover TECH")
     cards = [
         ("TECH 1-17", "Technical. MDCs (TECH 5-15): holdout, attack checks, data dictionary, safe wrappers, extra care "
@@ -679,6 +724,7 @@ def build():
             "Costing, training and public involvement are short sections: checking models costs staff time, people need "
             "training, and the public should be able to see how data is used. For clause text, read the PDF.")
 
+    # Slide 25 · What GRAIMATTER teaches any high-trust deployment (Presenter guide, slide 25)
     s = d.slide("WHAT CARRIES OVER", "What GRAIMATTER teaches any high-trust deployment")
     lessons = [
         ("Assume the worst-case attacker", "Test white box, with the data in hand (Appendix G). NIST §2.1.4: that is how "
@@ -712,6 +758,8 @@ def build():
 
 
     d.prefix = ""
+
+    # Slide 26 · The CIA triad and the supply chain: each NIST class, then its demo (Presenter guide, slide 26)
     s = d.slide("PART 4A · THE ATTACKS IN DETAIL", "The CIA triad and the supply chain: each NIST class, then its demo",
                 dark=True, title_size=36)
     d.rect(s, 0, 0, 0.17, 7.5, ORANGE, shape=MSO_SHAPE.RECTANGLE)
@@ -730,6 +778,7 @@ def build():
             "confidentiality with GRAIMATTER.")
     d.prefix = "PART 4A · "
 
+    # Slide 27 · The CIA triad, and how to read a NISTAML identifier (Presenter guide, slide 27)
     s = d.slide("NIST AI 100-2 · HOW TO READ THE TAXONOMY", "The CIA triad, and how to read a NISTAML identifier")
     d.table(s, LEFT, 2.15, 7.4, [
         ["Classic property", "NIST objective", "What machine learning adds"],
@@ -752,6 +801,7 @@ def build():
             "technique can carry several IDs because the ID records its purpose: model poisoning is .011 when it breaks the "
             "model for everyone, .026 when it forces chosen answers, .051 when it arrives in a supplied model.")
 
+    # Slide 28 · Availability: break the model for everyone (Presenter guide, slide 28)
     s = d.slide("NISTAML.01 · AVAILABILITY", "Availability: break the model for everyone")
     d.table(s, LEFT, 2.1, WIDTH, [
         ["Class", "What the attacker does", "Defences and their limits", "Here"],
@@ -780,6 +830,7 @@ def build():
             "ordinary monitoring catches them, but only after the damage. None is demonstrated here as an availability "
             "attack; demo 3's backdoor uses the same capability as data poisoning with an integrity goal.")
 
+    # Slide 29 · Integrity: the attacker's answer, with accuracy intact (Presenter guide, slide 29)
     s = d.slide("NISTAML.02 · INTEGRITY", "Integrity: the attacker's answer, with accuracy intact")
     d.table(s, LEFT, 2.1, WIDTH, [
         ["Class", "What the attacker does", "Defences and their limits", "Here"],
@@ -812,6 +863,7 @@ def build():
             "fixed triggers. The key difference from availability: these attacks are quiet, because only the attacker's "
             "inputs change.")
 
+    # Slide 30 · Evasion, step by step: 17 edits, labels only, the cheapest wins (Presenter guide, slide 30)
     s = d.slide("DEMO 3 · SECTION 1 · STEP BY STEP", "Evasion, step by step: 17 edits, labels only, the cheapest wins")
     d.text(s, LEFT, 2.15, 5.4, 4.3, [
         [("1  The target. ", True), ("A random forest, 200 trees, minimum leaf 10, trained on 2,000 synthetic rows. "
@@ -840,6 +892,7 @@ def build():
             "With all three fields self-reported, 78.7% evade, most with one step. Verify smoking and it is 32.8%; measure "
             "weight too and it is 20.7%. The defence that works is a process change, not a model change.")
 
+    # Slide 31 · Backdoor, step by step: two triggers, three doses, one screen (Presenter guide, slide 31)
     s = d.slide("DEMO 3 · SECTION 3 · STEP BY STEP", "Backdoor, step by step: two triggers, three doses, one screen")
     d.text(s, LEFT, 2.15, 4.6, 4.3, [
         [("0  Lab A, lab B. ", True), ("Not two labs: columns 6 and 7 of the patient table. Random numbers that play "
@@ -875,6 +928,7 @@ def build():
             "Test accuracy stays within 0.02. The isolation forest catches most of the loud trigger at low doses and little "
             "of the quiet one, and its catch falls as the poison grows, because a dense cluster stops looking rare.")
 
+    # Slide 32 · Confidentiality: the model remembers who it saw (Presenter guide, slide 32)
     s = d.slide("NISTAML.03 · CONFIDENTIALITY", "Confidentiality: the model remembers who it saw")
     leaks = [
         ("Who was in the data", "Membership inference, NISTAML.033. Being in a hospital's training set can itself be "
@@ -906,6 +960,7 @@ def build():
             "in each answer, and limit how many answers a user gets. Like integrity attacks, these are quiet: the model "
             "keeps working for everyone, and the leak is only in how much surer it is about the people it saw.")
 
+    # Slide 33 · Demo 5, step by step: ask, calibrate, decide (Presenter guide, slide 33)
     s = d.slide("DEMO 5 · STEP BY STEP", "Demo 5, step by step: ask, calibrate, decide")
     d.text(s, LEFT, 2.15, 4.6, 4.3, [
         [("1  The model. ", True), ("Grown to one person per leaf, trained on 1,000 members. Right on 1,000 / 1,000 "
@@ -954,6 +1009,7 @@ def build():
             "floor of demo 1's safe wrapper, brings the attacker to 54.3% and the smoker gap to zero, and the model "
             "is more accurate, not less.")
 
+    # Slide 34 · Above the cut: how sure is the attacker about one person? (Presenter guide, slide 34)
     s = d.slide("DEMO 5 · WHAT THE CUT MEANS", "Above the cut: how sure is the attacker about one person?")
     d.text(s, LEFT, 2.15, 4.6, 4.3, [
         [("What the attacker knows. ", True), ("Few outsiders score above the cut: only 10% of their 200 strangers "
@@ -990,6 +1046,7 @@ def build():
             "98.6% of those called are members. That is why GRAIMATTER and demo 1 look at how many members are found "
             "with very few false alarms, not only at accuracy or AUC.")
 
+    # Slide 35 · Supply chain: the attack arrives with what you download (Presenter guide, slide 35)
     s = d.slide("NISTAML.05 · SUPPLY CHAIN", "Supply chain: the attack arrives with what you download")
     sc = [
         ("How", "Pre-trained models with backdoors that survive fine-tuning; control of training randomness (the Dropout "
@@ -1018,6 +1075,7 @@ def build():
             "a backdoor hidden in supplied weights is a critical open problem. Demo 4 shows four ways a mirror can change "
             "what you download.")
 
+    # Slide 36 · Demo 4, step by step: pin at approval, check each download (Presenter guide, slide 36)
     s = d.slide("DEMO 4 · STEP BY STEP", "Demo 4, step by step: pin at approval, check each download")
     d.text(s, LEFT, 2.15, 4.4, 4.3, [
         [("1  The release. ", True), ("A supplier publishes model.pkl (demo 3's forest), bundle.json (accuracy 0.635, "
@@ -1051,6 +1109,8 @@ def build():
 
 
     d.prefix = ""
+
+    # Slide 37 · Privacy: each NIST class, demos 1 and 2, and a release gate (Presenter guide, slide 37)
     s = d.slide("PART 4B · THE ATTACKS IN DETAIL", "Privacy: each NIST class, demos 1 and 2, and a release gate",
                 dark=True, title_size=36)
     d.rect(s, 0, 0, 0.17, 7.5, ORANGE, shape=MSO_SHAPE.RECTANGLE)
@@ -1072,6 +1132,7 @@ def build():
             "numbers it explains. Then demo 6, the classes generative AI adds, the limits, and the release gate.")
     d.prefix = "PART 4B · "
 
+    # Slide 38 · Privacy: what the model learned, and the model itself (Presenter guide, slide 38)
     s = d.slide("NISTAML.03 · PRIVACY", "Privacy: what the model learned, and the model itself")
     d.table(s, LEFT, 2.1, WIDTH, [
         ["Class", "What the attacker does", "Defences and their limits", "Here"],
@@ -1100,6 +1161,7 @@ def build():
             "of the population. Differential privacy is the only defence with a guarantee, and it covers the people in the "
             "data, not the model and not population statistics.")
 
+    # Slide 39 · Extraction, step by step: invented rows, real answers, a copy (Presenter guide, slide 39)
     s = d.slide("DEMO 3 · SECTION 2 · STEP BY STEP", "Extraction, step by step: invented rows, real answers, a copy")
     d.text(s, LEFT, 2.15, 4.6, 4.3, [
         [("1  Invent. ", True), ("Rows inside the published value ranges; the data dictionary is public. No real "
@@ -1128,6 +1190,7 @@ def build():
             "them, get 54% of flagged people past the real model at 200 queries. The gate from demo 1 refuses a 1,000-row "
             "request on a 200-row budget, but the damage was done at 200.")
 
+    # Slide 40 · Half the rows never reach the researcher (Presenter guide, slide 40)
     s = d.slide("DEMO 1 · SECTION 1 · TECH 6 · TECH 8", "Half the rows never reach the researcher")
     d.image(s, "fig02_holdout", top=2.2, max_h=3.7)
     d.text(s, LEFT, 6.2, WIDTH, 0.5, [[("TECH 8: ", True), ("the researcher's inputs are described in "
@@ -1143,6 +1206,7 @@ def build():
             "hold_out_for_tre() shuffles the 1,000 row numbers with seed 7, the first 500 go to the TRE, the other 500 to the "
             "researcher; 257 of the researcher's rows and 241 of the TRE's are high risk.")
 
+    # Slide 41 · Chance, the tail, and how rare a member is (Presenter guide, slide 41)
     s = d.slide("BEFORE DEMO 1'S NUMBERS · APPENDIX F · READING ATTACK METRICS", "Chance, the tail, and how rare a member is")
     d.image(s, "fig04_metrics", top=2.15, max_h=4.5)
     d.footer(s, "Technical guide §18 · demo guide §0.5. Green paper Appendix F (pp. 92-95); values from demo_report.txt §4.")
@@ -1157,6 +1221,7 @@ def build():
             "0.5 x 1.000 / (0.5 x 1.000 + 0.5 x 0.588) and 0.01 x 1.000 / (0.01 x 1.000 + 0.99 x 0.588). It comes before "
             "the planted person because every slide from 44 to 46 reads these numbers.")
 
+    # Slide 42 · One planted person: 20 queries recover two hidden fields (Presenter guide, slide 42)
     s = d.slide("DEMO 1 · SECTION 2 · APPENDIX E · ATTRIBUTE INFERENCE", "One planted person: 20 queries recover two hidden fields")
     d.image(s, "fig03_attribute_sweep", top=2.2, max_h=4.3)
     d.footer(s, "demo_report.txt §2 · technical guide §19.2 · demo guide §1.2. Green paper Appendix E §20.1 (pp. 86-87).")
@@ -1169,6 +1234,7 @@ def build():
             "confidence is the share of high-risk rows in the leaf a query lands in. The planted person is alone in their "
             "cell, so 1 / 1 = 1.000; every other cell holds 6 rows of the same profile, 3 high risk, so 3 / 6 = 0.500.")
 
+    # Slide 43 · Noise protects a mean; the best of 50 draws undoes it (Presenter guide, slide 43)
     s = d.slide("DEMO 1 · SECTION 3 · §10.1.3 · TECH 12", "Noise protects a mean; the best of 50 draws undoes it")
     d.image(s, "fig10_dp", top=2.2, max_h=4.3)
     d.footer(s, "demo_report.txt §3 · technical guide §19.3 · demo guide §1.3. Paper §10.1.3, TECH 12. No private model "
@@ -1182,6 +1248,7 @@ def build():
             "sketches DP on a mean; it does not train a private model. Working: sensitivity (90 - 30) / 500 = 0.12; Laplace scale "
             "0.12 / epsilon = 0.6, 0.12, 0.015; accuracy = right guesses out of 400: 195 (0.487), 209 (0.522), 281 (0.703).")
 
+    # Slide 44 · Perfect training accuracy and a leaf of one person: refused (Presenter guide, slide 44)
     s = d.slide("DEMO 1 · SECTION 4 · UNCONSTRAINED TREE", "Perfect training accuracy and a leaf of one person: refused")
     rows = [["Check", "Seeded result", "Demo limit", "Fires?"],
             ["Training vs set-aside accuracy", "1.000 vs 0.590 (gap 0.410)", "gap 0.15", "yes"],
@@ -1209,6 +1276,7 @@ def build():
             "147 set-aside (TPR 1.000, FPR 0.588); AUC = (35,038 + 18,387 / 2) / 62,500 pairs = 0.708; TPR at 10% FPR = 39 / "
             "250; FDIF = 31 / 50 - 0 / 50 = 0.620.")
 
+    # Slide 45 · Leaf 20, depth 4: AUC 0.528, released under a demo policy (Presenter guide, slide 45)
     s = d.slide("DEMO 1 · SECTION 5 · SAFE WRAPPER (TECH 9-10)", "Leaf 20, depth 4: AUC 0.528, released under a demo policy")
     d.image(s, "fig06_trees", top=2.2, max_h=4.3)
     d.footer(s, "demo_report.txt §5 · technical guide §19.5 · demo guide §1.5. The policy is local to this demo (ELA 8).")
@@ -1222,6 +1290,7 @@ def build():
             "(TPR 0.632, FPR 0.628, advantage 0.004); AUC = (31,054 + 3,936 / 2) / 62,500 = 0.528; FDIF = 28 / 50 - 27 / 50 = "
             "0.020, p = 134 / 301 = 0.445.")
 
+    # Slide 46 · The quiet failure: AUC near 0.5, but FDIF 0.160 (Presenter guide, slide 46)
     s = d.slide("DEMO 1 · SECTION 5 · APPENDIX F · THE TAIL", "The quiet failure: AUC near 0.5, but FDIF 0.160")
     d.image(s, "fig07_tail", top=2.2, max_h=4.0)
     d.footer(s, "demo_report.txt §5 (Salem-synth) · technical guide §19.5 · demo guide §1.5. Green paper Appendix A, "
@@ -1234,6 +1303,7 @@ def build():
             "Salem scores all 1,000 rows; its top 100 scores hold 54 members and its bottom 100 hold 38, so FDIF = 0.54 - 0.38 "
             "= 0.160, and 7 of 300 shuffles were as extreme, p = 8 / 301 = 0.027. AUC = (115,248 + 25,631 / 2) / 250,000 = 0.512.")
 
+    # Slide 47 · Nearest neighbours and SVC store rows: refuse them (Presenter guide, slide 47)
     s = d.slide("DEMO 1 · SECTION 6 · TECH 11 · INSTANCE-BASED MODELS", "Nearest neighbours and SVC store rows: refuse them")
     d.card(s, LEFT, 2.2, 3.65, 2.1, "1-nearest neighbour", "Is the training table: model._fit_X holds all 500 rows, "
            "model._y the labels. File ratio 1.010. Refused.", fill=REDBG, tcolor=RED)
@@ -1261,6 +1331,7 @@ def build():
             "(500 rows x 16 columns x 8 bytes + 500 labels x 8), ratio 1.010; the SVC keeps 423 of 500 rows, 84.6%. "
             "In the saved joblib file the table is one block of 500 x 16 x 8 = 64,000 bytes, 93% of its 68,804 bytes.")
 
+    # Slide 48 · Editing the model after fit() is caught (Presenter guide, slide 48)
     s = d.slide("DEMO 1 · SECTIONS 7 AND 9 · RT1 · RT2 · TECH 3", "Editing the model after fit() is caught")
     d.image(s, "fig08_wrapper", top=2.2, max_h=4.2)
     d.footer(s, "demo_report.txt §7 and §9 · technical guide §19.7, §19.9 · demo guide §1.7, §1.9. Paper §10.1.2, TECH 3, "
@@ -1275,6 +1346,7 @@ def build():
             "two parameters differ from the snapshot taken at fit(), the fitted tree still has a leaf of 1 row (under 20), and "
             "one attribute is new.")
 
+    # Slide 49 · Count rows, not calls: one patient allowed, 20 blocked (Presenter guide, slide 49)
     s = d.slide("DEMO 1 · SECTION 8 · TECH 16 · MODEL QUERY CONTROLS", "Count rows, not calls: one patient allowed, 20 blocked")
     d.image(s, "fig09_query_budget", top=2.3, max_h=3.6)
     d.footer(s, "demo_report.txt §8 · technical guide §19.8 · demo guide §1.8. TECH 16-17 (pp. 52-53), §10.1.7.")
@@ -1286,6 +1358,7 @@ def build():
             "control logic. Demo 3 shows the other side: a row budget slows model extraction but 200 rows already copy a "
             "simple model. Working: budget 8; 1 row used; 1 + 20 = 21 > 8, so the whole sweep is refused.")
 
+    # Slide 50 · sacroml: leaf 5, 'proceed to next step', still flagged (Presenter guide, slide 50)
     s = d.slide("DEMO 2 · SACROML 2.0.1", "sacroml: leaf 5, 'proceed to next step', still flagged")
     rows = [["sacroml check", "Unconstrained tree", "Wrapped tree (leaf 5)"],
             ["Training / set-aside accuracy", "1.000 / 0.590", "0.868 / 0.566"],
@@ -1308,6 +1381,7 @@ def build():
             "unconstrained tree and the wrapped tree with leaf 5 are flagged. Moving from leaf 1 to leaf 5 is what the "
             "published rules do, and the package's own structural check still calls that tree risky.")
 
+    # Slide 51 · Same tree, AUC 0.708 or 0.500: two different attacks (Presenter guide, slide 51)
     s = d.slide("DEMOS 1 AND 2 · WHY THE MEMBERSHIP NUMBERS DIFFER", "Same tree, AUC 0.708 or 0.500: two different attacks")
     d.image(s, "fig05_confidence", top=2.1, max_h=3.8)
     d.text(s, LEFT, 6.0, WIDTH, 0.5, [[("Hand-written: ", True), ("probabilities plus the true label, so it sees "
@@ -1323,6 +1397,7 @@ def build():
             "non-members, so its AUC is 0.500. An AUC near 0.5 from the package does not mean the tree failed to "
             "memorise; the structural attack is what catches it there.")
 
+    # Slide 52 · Leaf 20 vs 5, label-aware vs probability-only (Presenter guide, slide 52)
     s = d.slide("DEMOS 1 AND 2 COMPARED", "Leaf 20 vs 5, label-aware vs probability-only")
     d.image(s, "fig11_two_demos", top=2.2, max_h=4.3)
     d.footer(s, "demo_report.txt §10 and sacroml_report.txt · technical guide §21.2 · demo guide §1.10. Appendix D "
@@ -1334,6 +1409,7 @@ def build():
             "checking, and its structural attack still flags the leaf-5 tree. Neither is an approval process. A real "
             "TRE would combine these checks with a policy agreed with its data controller.")
 
+    # Slide 53 · Writing data into the model: two channels an accuracy check misses (Presenter guide, slide 53)
     s = d.slide("DEMO 6 · HIDING DATA IN A MODEL", "Writing data into the model: two channels an accuracy check misses")
     d.text(s, LEFT, 2.15, 4.4, 4.3, [
         [("1  In the weights. ", True), ("Hide 111 bytes in the low 8 bits of a 10,304-weight network. The largest "
@@ -1369,6 +1445,7 @@ def build():
             "payload plus header is 920 bits, 115 weights; the behavioural message is (27 + 4) x 8 = 248 triggers, 248 of 248 "
             "returned; accuracy 1,149 of 2,000 before and after hiding.")
 
+    # Slide 54 · Generative AI keeps the objectives and adds classes (Presenter guide, slide 54)
     s = d.slide("BEYOND PREDICTIVE AI · NIST §3", "Generative AI keeps the objectives and adds classes")
     d.table(s, LEFT, 2.1, 7.2, [
         ["ID", "Class"],
@@ -1392,6 +1469,7 @@ def build():
             "companion repository safety-trust-engine tests these classes on live models and agents with the same idea "
             "of a gate.")
 
+    # Slide 55 · What this repository does not decide (Presenter guide, slide 55)
     s = d.slide("LIMITS", "What this repository does not decide")
     lim = [
         ("A real risk appetite", "The demo 1 cut-offs are local. ELA 8: thresholds are agreed with the data controller."),
@@ -1412,6 +1490,7 @@ def build():
             "attack. There is no private model and no generative-AI demo. The cohort is synthetic, and neither GRAIMATTER "
             "demo approves a model.")
 
+    # Slide 56 · One gate, four lenses: GRAIMATTER passes, Article 15(5) fails (Presenter guide, slide 56)
     s = d.slide("RELEASE GATE · DEMO/RUN_GATE.PY · CI", "One gate, four lenses: GRAIMATTER passes, Article 15(5) fails")
     d.table(s, LEFT, 2.1, 7.0, [
         ["Pack", "Controls", "Pass", "Fail", "Not evidenced"],
@@ -1444,6 +1523,8 @@ def build():
             "directly. The tolerances are a risk appetite set for the workshop, and the mapping is this repository's own.")
 
     d.prefix = ""
+
+    # Slide 57 · Securing an agent's access to a database (Presenter guide, slide 57)
     s = d.slide("PART 4C · DEFENCES IN PRACTICE", "Securing an agent's access to a database",
                 dark=True, title_size=36)
     d.rect(s, 0, 0, 0.17, 7.5, ORANGE, shape=MSO_SHAPE.RECTANGLE)
@@ -1468,6 +1549,7 @@ def build():
             "rerun.")
     d.prefix = "PART 4C · "
 
+    # Slide 58 · The agent reaches the database only through a narrow door (Presenter guide, slide 58)
     s = d.slide("THE AGENT IS THE OPERATOR", "The agent reaches the database only through a narrow door")
     d.rect(s, LEFT, 2.1, 6.4, 4.55, NAVY)
     d.text(s, LEFT + 0.3, 2.3, 5.8, 4.3, [
@@ -1496,6 +1578,7 @@ def build():
             "in a secrets vault. So the slide-14 question answers itself: the agent has only read tools, a scoped account, "
             "and no irreversible action within reach.")
 
+    # Slide 59 · Every way JADEPUFFER got in, and the control that closes it (Presenter guide, slide 59)
     s = d.slide("DOOR BY DOOR", "Every way JADEPUFFER got in, and the control that closes it")
     d.table(s, LEFT, 2.05, WIDTH, [
         ["How JADEPUFFER got in", "The control here"],
@@ -1514,6 +1597,7 @@ def build():
             "tables refused. It worked unwatched: here there are rate limits, timeouts and logs. And the secrets it swept off "
             "the server are, here, in a vault and never on the box.")
 
+    # Slide 60 · Demo 7: ten attacks from an injected agent, three layers (Presenter guide, slide 60)
     s = d.slide("DEMO 7 · STEP BY STEP", "Demo 7: ten attacks from an injected agent, three layers")
     d.text(s, LEFT, 2.1, 4.75, 4.5, [
         [("1  The database. ", True), ("Four tables. The agent's user may SELECT from two (appointments, clinic_summary); "
@@ -1549,6 +1633,7 @@ def build():
             "legitimate reads still work. Together, the upper layers catch 7 early with clear errors and the engine catches "
             "the other 3. Working: 5 + 2 + 3 = 10; the fingerprint of every table is the same before and after.")
 
+    # Slide 61 · Three layers, and only one is the boundary (Presenter guide, slide 61)
     s = d.slide("WHICH LAYER HOLDS", "Three layers, and only one is the boundary")
     d.text(s, LEFT, 2.1, WIDTH, 3.6, [
         [("1 . Database permissions, the hard boundary.  ", True), ("A least-privilege user: GRANT SELECT on the needed "
@@ -1577,6 +1662,7 @@ def build():
             "prompt guidance 0.")
     d.prefix = ""
 
+    # Slide 62 · Seven demos and a gate, reports under demo/output (Presenter guide, slide 62)
     s = d.slide("RUN IT YOURSELF", "Seven demos and a gate, reports under demo/output")
     d.rect(s, LEFT, 2.2, 6.2, 4.55, NAVY)
     d.text(s, LEFT + 0.3, 2.35, 5.7, 4.25, [
@@ -1609,6 +1695,7 @@ def build():
             "takes a few minutes. run_gate.py reruns the demos and writes the gate report to demo/output/gate; CI runs it on "
             "every pull request. The guides in docs/guide walk through every report section by section.")
 
+    # Slide 63 · Read further (Presenter guide, slide 63)
     s = d.slide("REFERENCES", "Read further")
     d.text(s, LEFT, 2.1, WIDTH, 4.6, [
         [("NIST AI 100-2e2025. ", True), ("Vassilev, Oprea, Fordyce, Anderson, Davies, Hamin. Adversarial Machine Learning: A "
@@ -1631,5 +1718,6 @@ def build():
     print("wrote", OUT, len(d.prs.slides), "slides")
 
 
+# Run build() only when the file is executed directly.
 if __name__ == "__main__":
     build()

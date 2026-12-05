@@ -34,6 +34,8 @@ DEMO4_FILES = ["supply_chain_report.txt"]
 
 
 @pytest.fixture(scope="module")
+# Run demos 1, 3 and 4 once, writing into a temporary folder: point each script's OUTPUT there, run,
+# then put the original OUTPUT back. Returns the demos' results and that folder.
 def runs(tmp_path_factory):
     out = tmp_path_factory.mktemp("output")
     saved = run_demo.OUTPUT, run_aml_demo.OUTPUT, run_supply_chain_demo.OUTPUT
@@ -45,6 +47,7 @@ def runs(tmp_path_factory):
     return evidence, out
 
 
+# Replace the parts that differ between machines with fixed placeholders before comparing.
 def _normalise(name: str, text: str) -> str:
     # Some lines depend on the machine, not on the seed: the absolute path of the report, and the
     # pickled size of the tree and digests of pickled models, which change between scikit-learn versions.
@@ -54,6 +57,7 @@ def _normalise(name: str, text: str) -> str:
 
 
 @pytest.mark.parametrize("name", DEMO1_FILES + DEMO3_FILES + DEMO4_FILES)
+# Each file a demo writes must match the copy committed in demo/output/ (so the guides quote real numbers).
 def test_regenerated_outputs_match_versioned(runs, name):
     _, out = runs
     fresh = (out / name).read_text(encoding="utf-8")
@@ -62,6 +66,7 @@ def test_regenerated_outputs_match_versioned(runs, name):
 
 
 @pytest.mark.parametrize("model", ["candidate", "unconstrained"])
+# The gate and demo 1's decide() must agree: no breach in the gate exactly when demo 1 releases the model.
 def test_gate_agrees_with_demo1_policy(runs, model):
     evidence, _ = runs
     result = evidence[DEMO1][model]
@@ -69,6 +74,8 @@ def test_gate_agrees_with_demo1_policy(runs, model):
     assert (not breached) == result["decision"]["release"], breached
 
 
+# With seed 7 and every pack: privacy and supply-chain categories pass, evasion, extraction and poisoning
+# breach, and each named control gets the expected status.
 def test_seeded_verdicts(runs):
     evidence, _ = runs
     report = build_report(evidence, regimes=["all"], accept_missing=[DEMO2])
@@ -91,6 +98,7 @@ def test_seeded_verdicts(runs):
     assert sacroml.status == "not_evidenced" and sacroml.accepted
 
 
+# A control whose demo did not run is "not_evidenced", never "pass", and fails the gate.
 def test_missing_demo_is_not_evidenced_and_fails(runs):
     evidence, _ = runs
     report = build_report({DEMO1: evidence[DEMO1]}, regimes=["eu_uk"])
@@ -99,6 +107,7 @@ def test_missing_demo_is_not_evidenced_and_fails(runs):
     assert not report.passed
 
 
+# The GRAIMATTER pack passes on demo 1 alone when demo 2 is declared out of scope.
 def test_graimatter_pack_passes_on_demo1(runs):
     evidence, _ = runs
     report = build_report({DEMO1: evidence[DEMO1]}, regimes=["graimatter"], accept_missing=[DEMO2])
@@ -106,6 +115,7 @@ def test_graimatter_pack_passes_on_demo1(runs):
     assert to_dict(report)["overall"] == "pass"
 
 
+# Loosening every demo 3 tolerance to 1.0 makes the gate pass, and the JSON records what was accepted.
 def test_fail_under_overrides_a_tolerance(runs):
     evidence, _ = runs
     loose = {name: 1.0 for name, spec in METRICS.items() if spec.stage == DEMO3 and spec.limit}
@@ -115,12 +125,14 @@ def test_fail_under_overrides_a_tolerance(runs):
     assert payload["accepted_missing"] == [DEMO2]
 
 
+# A misspelled metric in --fail-under is an error, not silently ignored.
 def test_unknown_override_is_rejected(runs):
     evidence, _ = runs
     with pytest.raises(ValueError):
         build_report(evidence, overrides={"evasion.typo": 0.5})
 
 
+# Demo 4's claims: all 4 tampered files pass the usual check, none passes pin + scan/floor.
 def test_supply_chain_checks(runs):
     evidence, _ = runs
     demo4 = evidence[DEMO4]
@@ -132,6 +144,7 @@ def test_supply_chain_checks(runs):
     assert demo4["late_pin_accepts_backdoor"]
 
 
+# If one tampered file had been accepted, the NISTAML.051 control fails and so does the gate.
 def test_tampered_supply_chain_fails_the_gate(runs):
     evidence, _ = runs
     tampered = dict(evidence[DEMO4], accepted=1)
