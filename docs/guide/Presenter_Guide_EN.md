@@ -867,9 +867,19 @@ Three lessons for us. First, the way in was not a model but AI tooling that held
 
 **If asked.** *Why 20 and 4?* A local choice to make the contrast visible on 500 rows. Appendix A experiment 2 of the paper warns that safe settings on one dataset can be risky on another, which is why demo 1 still attacks the wrapped tree.
 
-**Code.** [`graimatter_demo/safe_model.py`](../../demo/graimatter_demo/safe_model.py) · [demo guide §1.5](Demo_Guide_EN.md#15-the-same-data-through-a-safe-wrapper-tech-9-and-10)
+**Code.** [`run_demo.py`, `assess_predictive_model()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/run_demo.py#L247-L297) · [`attacks.py`, `worst_case_membership()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/attacks.py#L48-L95) · [`metrics.py`, `summarise_attack_scores()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/metrics.py#L190-L212) · [`disclosure.py`, `decide()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/disclosure.py#L85-L144) · [`safe_model.py`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/safe_model.py#L82-L115) · [demo guide §1.5](Demo_Guide_EN.md#15-the-same-data-through-a-safe-wrapper-tech-9-and-10)
 
-**Where each number comes from.** Report section 5. Right on 346 of 500 training rows (0.692) and 292 of 500 set aside (0.584), gap 0.108. Flagged: 158 of 250 members (TPR 0.632) and 157 of 250 set-aside (FPR 0.628), advantage 0.004. AUC (31,054 + 3,936 / 2) / 62,500 = 0.528. TPR at 10% FPR 29 / 250 = 0.116. FDIF 28 / 50 − 27 / 50 = 0.020, p = 134 / 301 = 0.445.
+**Where each number comes from.** One line per row of the figure: unconstrained tree (report §4) → safe wrapper (report §5), and the demo limit. All attack counts are out of 250 members and 250 set-aside rows, the half the attack did not train on. Each row, with its formula, its function and its line of code: [demo guide §1.5, "Slide 45, row by row"](Demo_Guide_EN.md#slide-45-row-by-row).
+
+| Row | Unconstrained (§4) | Safe wrapper (§5) | Limit |
+| --- | --- | --- | --- |
+| Membership AUC | (35,038 + 18,387 / 2) / 62,500 = 0.708 | (31,054 + 3,936 / 2) / 62,500 = 0.528 | 0.62 |
+| Advantage | 250/250 − 147/250 = 0.412 | 158/250 − 157/250 = 0.004 | 0.20 |
+| Train − set-aside | 500/500 − 295/500 = 0.410 | 346/500 − 292/500 = 0.108 | 0.15 |
+| TPR at 10% FPR | 39 / 250 = 0.156 | 29 / 250 = 0.116 | 0.35 |
+| FDIF | 31/50 − 0/50 = 0.620, p = 0.003 | 28/50 − 27/50 = 0.020, p = 0.445 | 0.20 with p ≤ 0.05 |
+
+Unconstrained: rows 1, 2, 3 and 5 are over the limit, so it is refused. Safe wrapper: every row is under the limit, so it is released.
 
 **Go deeper.** TG §19.5; demo guide §1.5.
 

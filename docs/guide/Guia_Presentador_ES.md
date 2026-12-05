@@ -959,9 +959,19 @@ Tres lecciones para nosotros. Primera: la puerta no fue un modelo, sino una herr
 
 **Si preguntan.** *¿Por qué 20 y 4?* Una elección local para que el contraste se vea con 500 filas. El experimento 2 del anexo A del paper advierte de que una configuración segura en un conjunto de datos puede ser arriesgada en otro, y por eso la demo 1 sigue atacando el árbol con wrapper.
 
-**Código.** [`graimatter_demo/safe_model.py`](../../demo/graimatter_demo/safe_model.py) · [guía de las demos §1.5](Guia_Demos_ES.md#15-los-mismos-datos-con-un-safe-wrapper-tech-9-y-10)
+**Código.** [`run_demo.py`, `assess_predictive_model()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/run_demo.py#L247-L297) · [`attacks.py`, `worst_case_membership()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/attacks.py#L48-L95) · [`metrics.py`, `summarise_attack_scores()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/metrics.py#L190-L212) · [`disclosure.py`, `decide()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/disclosure.py#L85-L144) · [`safe_model.py`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/safe_model.py#L82-L115) · [guía de las demos §1.5](Guia_Demos_ES.md#15-los-mismos-datos-con-un-safe-wrapper-tech-9-y-10)
 
-**De dónde sale cada número.** Sección 5 del informe. Acierta 346 de 500 filas de entrenamiento (0,692) y 292 de 500 reservadas (0,584), diferencia 0,108. Marcados: 158 de 250 miembros (TPR 0,632) y 157 de 250 reservadas (FPR 0,628), ventaja 0,004. AUC (31.054 + 3.936 / 2) / 62.500 = 0,528. TPR al 10% de FPR 29 / 250 = 0,116. FDIF 28 / 50 − 27 / 50 = 0,020, p = 134 / 301 = 0,445.
+**De dónde sale cada número.** Una línea por fila de la figura: árbol sin restricciones (informe §4) → safe wrapper (informe §5), y el límite de la demo. Todos los recuentos del ataque son sobre 250 miembros y 250 filas reservadas, la mitad con la que el ataque no se entrenó. Cada fila, con su fórmula, su función y su línea de código: [guía de las demos §1.5, "La diapositiva 45, fila a fila"](Guia_Demos_ES.md#la-diapositiva-45-fila-a-fila).
+
+| Fila | Sin restricciones (§4) | Safe wrapper (§5) | Límite |
+| --- | --- | --- | --- |
+| AUC de pertenencia | (35.038 + 18.387 / 2) / 62.500 = 0,708 | (31.054 + 3.936 / 2) / 62.500 = 0,528 | 0,62 |
+| Ventaja | 250/250 − 147/250 = 0,412 | 158/250 − 157/250 = 0,004 | 0,20 |
+| Entreno − reservadas | 500/500 − 295/500 = 0,410 | 346/500 − 292/500 = 0,108 | 0,15 |
+| TPR al 10% de FPR | 39 / 250 = 0,156 | 29 / 250 = 0,116 | 0,35 |
+| FDIF | 31/50 − 0/50 = 0,620, p = 0,003 | 28/50 − 27/50 = 0,020, p = 0,445 | 0,20 con p ≤ 0,05 |
+
+Sin restricciones: las filas 1, 2, 3 y 5 superan el límite, así que se rechaza. Safe wrapper: todas las filas quedan por debajo, así que se publica.
 
 **Para profundizar.** GT §19.5; guía de las demos §1.5.
 

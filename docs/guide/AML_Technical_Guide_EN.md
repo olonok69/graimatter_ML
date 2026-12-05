@@ -938,6 +938,8 @@ The researcher asks for the same unconstrained settings, but through `SafeDecisi
 
 `request_release()` returns "Run file through the next step of the checking procedure": the wrapper only gets the file into the TRE's queue. The attack numbers then drive the decision. No demo rule fires. **Decision: allow release under the demo policy.** The set-aside accuracy barely changed (0.590 to 0.584), which tells you that the deep tree's extra training accuracy was memorisation, not skill.
 
+Where each bar of the figure comes from (the five rows, the counts, the function and the line of code for each): [demo guide §1.5, "Slide 45, row by row"](Demo_Guide_EN.md#slide-45-row-by-row).
+
 #### The quiet failure (Appendix F)
 
 ![AUC near chance, tail not](img/en/fig07_tail.svg)

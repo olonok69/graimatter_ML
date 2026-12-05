@@ -938,6 +938,8 @@ El investigador pide la misma configuración sin restricciones, pero a través d
 
 `request_release()` devuelve "Run file through the next step of the checking procedure": el wrapper solo lleva el fichero a la cola del TRE. Después deciden las cifras de los ataques. No salta ninguna regla de la demo. **Decisión: publicar según la política de la demo.** La precisión en el holdout casi no cambió (de 0,590 a 0,584), lo que indica que la precisión de entrenamiento extra del árbol profundo era memorización, no capacidad.
 
+De dónde sale cada barra de la figura (las cinco filas, los recuentos, la función y la línea de código de cada una): [guía de las demos §1.5, "La diapositiva 45, fila a fila"](Guia_Demos_ES.md#la-diapositiva-45-fila-a-fila).
+
 #### El fallo silencioso (anexo F)
 
 ![AUC cerca del azar, la cola no](img/es/fig07_tail.svg)
