@@ -24,16 +24,20 @@ WRAPPER_FLOORS = {"min_samples_leaf": ("min", 20), "max_depth": ("max", 4)}
 
 def brute_force_years(key_bits: int, keys_per_second: float = 1e9) -> float:
     """Time to try every key at a fixed rate, in years. 1e9 keys a second is one fast machine."""
+    # Number of keys (2 to the power of the key length) / keys per second = seconds; then convert to years.
     return 2.0**key_bits / keys_per_second / SECONDS_PER_YEAR
 
 
 def below_floor(name: str, config: dict) -> list[str]:
     """Every setting in a downloaded configuration that is weaker than the user's floor."""
     problems = []
+    # bundle.json: the key length must be at least the floor (a missing value also fails).
     if name == "bundle.json":
         bits = config.get("encryption", {}).get("key_bits")
         if bits is None or bits < KEY_BITS_FLOOR:
             problems.append(f"key_bits = {bits}, floor {KEY_BITS_FLOOR}")
+    # constraints.json: turn the rules list into {keyword: value}, then compare each with its floor.
+    # "min" rules must not go below the floor; "max" rules must not go above it.
     elif name == "constraints.json":
         rules = {rule["keyword"]: rule["value"] for rule in config["DecisionTreeClassifier"]["rules"]}
         for keyword, (operator, floor) in WRAPPER_FLOORS.items():
@@ -44,6 +48,7 @@ def below_floor(name: str, config: dict) -> list[str]:
     return problems
 
 
+# Pick a sensible unit: minutes, hours, days, years, or scientific notation for astronomically long times.
 def readable_duration(years: float) -> str:
     seconds = years * SECONDS_PER_YEAR
     if seconds < 3600:

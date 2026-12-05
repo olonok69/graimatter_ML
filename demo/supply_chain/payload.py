@@ -9,9 +9,11 @@ Walkthrough: Demo guide §4.3 (docs/guide/Demo_Guide_EN.md).
 
 from __future__ import annotations
 
+# Where the "payload" writes, so the demo can show that it ran.
 LOG: list[str] = []
 
 
+# What runs while the file loads: record the message, then return the genuine model.
 def run_then_return(message: str, model):
     LOG.append(message)
     return model
@@ -20,6 +22,7 @@ def run_then_return(message: str, model):
 class Trojan:
     """Pickles as "call run_then_return(message, model)" instead of as the model."""
 
+    # Keep the real model and the message to log.
     def __init__(self, model, message: str) -> None:
         self.model = model
         self.message = message

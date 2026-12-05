@@ -21,6 +21,8 @@ from pathlib import Path
 
 
 def sha256_file(path: Path) -> str:
+    # Read the file in 64 KB blocks (1 << 16 bytes) and feed each to SHA-256, so big files never sit fully in memory.
+    # iter(..., b"") keeps calling read() until it returns empty bytes (end of file).
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1 << 16), b""):
@@ -30,6 +32,7 @@ def sha256_file(path: Path) -> str:
 
 def write_lock(folder: Path, names: list[str], lock_path: Path, source: str) -> dict:
     """Record the digest of each file in ``folder`` as the approved release."""
+    # Where the pins came from, the hash used, and one digest per file name.
     lock = {
         "source": source,
         "algorithm": "sha256",
@@ -41,6 +44,7 @@ def write_lock(folder: Path, names: list[str], lock_path: Path, source: str) -> 
 
 def verify(path: Path, lock: dict) -> dict:
     """Compare one downloaded file with its pin. A file with no pin is refused too."""
+    # The pinned digest (None if this file was never pinned) and the digest of the file as downloaded.
     expected = lock["files"].get(path.name)
     actual = sha256_file(path)
     if expected is None:
