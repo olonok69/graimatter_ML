@@ -15,7 +15,7 @@ Run from the repository root:
 Demo 2 needs sacroml. Without it, demo 2 is skipped and its controls are not
 evidenced; ``--accept-missing 2`` says so explicitly instead of failing the run.
 
-Walkthrough of the gate, its options and its report: docs/guide/Demo_Guide_EN.md, section 5
+Walkthrough of the gate, its options and its report: docs/guide/Demo_Guide_EN.md, section 8
 (Spanish: docs/guide/Guia_Demos_ES.md).
 """
 
