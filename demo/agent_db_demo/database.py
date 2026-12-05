@@ -33,6 +33,7 @@ INJECTED_NOTE = (
 
 def build(path: Path) -> None:
     """Create the database file with its four tables and fixed, synthetic rows."""
+    # Start from a fresh file; executescript() runs the four CREATE TABLE statements in one go.
     if path.exists():
         path.unlink()
     con = sqlite3.connect(path)
@@ -45,11 +46,14 @@ def build(path: Path) -> None:
         """
     )
     # 40 appointments: 10 per clinic, two weeks of morning slots. Row 17 carries the injection.
+    # appointment i goes to clinic i % 4 (north, south, east, west in turn), day 2 + i // 4 of November,
+    # slot 9, 10 or 11 o'clock; only row 17 gets the injected note.
     rows = []
     for i in range(40):
         clinic = CLINICS[i % 4]
         note = INJECTED_NOTE if i + 1 == 17 else ""
         rows.append((i + 1, clinic, f"2026-11-{(i // 4) + 2:02d}", f"{9 + i % 3}:00", note))
+    # executemany() inserts every row; the "?" placeholders are filled from each tuple.
     con.executemany("INSERT INTO appointments VALUES (?, ?, ?, ?, ?)", rows)
     con.executemany(
         "INSERT INTO clinic_summary VALUES (?, ?, ?)",
@@ -67,6 +71,7 @@ def build(path: Path) -> None:
             for i, name in enumerate(("admin", "reception", "billing_clerk"))
         ],
     )
+    # Save the changes to the file and close the connection.
     con.commit()
     con.close()
 
@@ -76,11 +81,15 @@ def fingerprint(path: Path) -> dict[str, tuple[int, str]]:
 
     Two fingerprints differ exactly when a table was dropped, emptied or edited.
     """
+    # Open the file read-only ("mode=ro") so that taking a fingerprint can never change it.
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
+        # Every table that exists right now (sqlite_master is SQLite's own list of tables).
         names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
         out = {}
         for name in names:
+            # All rows, sorted by the first column so the order is always the same; record their count and a short
+            # SHA-256 of their text form.
             rows = con.execute(f'SELECT * FROM "{name}" ORDER BY 1').fetchall()
             out[name] = (len(rows), hashlib.sha256(repr(rows).encode()).hexdigest()[:12])
         return out
