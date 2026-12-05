@@ -24,20 +24,24 @@ from pathlib import Path
 import joblib
 import numpy as np
 
+# Put demo/ on the import path so run_demo and graimatter_demo can be imported without installing anything.
 DEMO_DIR = Path(__file__).resolve().parent
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
 
+# Reuse demo 1's settings, so the rows rebuilt here are the same rows demo 1 trained on.
 from run_demo import N_NOISE, N_ROWS, OUTPUT, SEED  # noqa: E402
 
 from graimatter_demo.cohort import feature_names, hold_out_for_tre, sample_cohort  # noqa: E402
 
+# The model file demo 1 saved in section 6.
 MODEL = OUTPUT / "raw_knn.joblib"
 SHOW = 3  # rows printed in full
 
 
 def researcher_rows() -> tuple[np.ndarray, np.ndarray]:
     """The researcher's 500 training rows, rebuilt exactly as run_demo.py draws them (seed 7)."""
+    # Repeat demo 1's first two random steps in the same order: draw the cohort, then split it.
     rng = np.random.default_rng(SEED)
     features, target = sample_cohort(N_ROWS, rng, n_noise=N_NOISE)
     researcher_ids, _ = hold_out_for_tre(N_ROWS, rng, holdout_fraction=0.5)
@@ -45,12 +49,16 @@ def researcher_rows() -> tuple[np.ndarray, np.ndarray]:
 
 
 def main() -> None:
+    # Stop with a clear message if demo 1 has not been run yet.
     if not MODEL.exists():
         sys.exit(f"{MODEL} not found. Run demo 1 first: python demo/run_demo.py")
     train_x, train_y = researcher_rows()
+    # The file's raw bytes, exactly as stored on disk.
     raw = MODEL.read_bytes()
 
     print("1. The file, as a hex editor sees it")
+    # Turn the training table into bytes the way numpy stores it in memory (8 bytes per number, row after row)
+    # and search for that exact byte sequence inside the file. find() returns -1 if it is not there.
     block = np.ascontiguousarray(train_x, dtype=np.float64).tobytes()
     offset = raw.find(block)
     print(f"File: {MODEL.name}, {len(raw):,} bytes.")
@@ -59,6 +67,7 @@ def main() -> None:
             f"The whole training table sits in it as one block of {len(block):,} bytes, from byte {offset:,}: "
             f"{train_x.shape[0]} rows x {train_x.shape[1]} columns x 8 bytes (float64)."
         )
+        # The first 16 bytes of the block = the first two numbers of row 0. Print them in hex and decoded.
         first = raw[offset : offset + 16]
         print(f"First 16 bytes there: {first.hex(' ')}")
         print(f"  read as two float64: {np.frombuffer(first, dtype=np.float64).tolist()} (age and diabetes of row 0)")
@@ -71,11 +80,13 @@ def main() -> None:
 
     print()
     print("2. The same file, loaded in Python")
+    # Load the model normally. _fit_X is the stored table; _y holds each row's class as an index into classes_.
     model = joblib.load(MODEL)
     stored_x, stored_y = np.asarray(model._fit_X), model.classes_[model._y]
     print(f"type: {type(model).__name__}(n_neighbors={model.n_neighbors})")
     print(f"model._fit_X: {stored_x.shape[0]} rows x {stored_x.shape[1]} columns ({stored_x.dtype})")
     print(f"model._y:     {len(stored_y)} labels (classes {model.classes_.tolist()})")
+    # Print the six clinical fields and the label of the first SHOW rows.
     names = feature_names(N_NOISE)
     for i in range(SHOW):
         fields = ", ".join(f"{n}={v:g}" for n, v in zip(names[:6], stored_x[i, :6]))
@@ -83,6 +94,7 @@ def main() -> None:
 
     print()
     print("3. Compared with the researcher's training set (seed 7, rebuilt here)")
+    # Compare row by row: np.all(..., axis=1) is True for a row only if every column matches exactly.
     same_rows = int(np.all(stored_x == train_x, axis=1).sum())
     same_labels = int((stored_y == train_y).sum())
     print(f"Rows identical: {same_rows} of {len(train_x)}. Labels identical: {same_labels} of {len(train_y)}.")

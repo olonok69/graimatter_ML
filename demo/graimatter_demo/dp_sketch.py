@@ -16,10 +16,12 @@ from __future__ import annotations
 import numpy as np
 
 
+# The attacker's rule: say "included" if the released number is closer to the mean with the person.
 def _attacker_guesses_inclusion(release: float, mean_with: float, mean_without: float) -> bool:
     return abs(release - mean_with) < abs(release - mean_without)
 
 
+# For each epsilon, play the guessing game `repeats` times and measure how often the attacker is right.
 def inclusion_attack(
     values: np.ndarray,
     drop_index: int,
@@ -33,9 +35,11 @@ def inclusion_attack(
     n_rows = len(values)
     # One person can move the mean by at most (upper - lower) / n; the noise is scaled to that.
     sensitivity = (upper - lower) / n_rows
+    # The two possible true answers: the mean with the target person, and the mean without them.
     mean_with = float(values.mean())
     mean_without = float(np.delete(values, drop_index).mean())
 
+    # First row: no noise at all. The release equals one of the two means, so the attacker is always right.
     rows = [
         {
             "epsilon": None,
@@ -45,9 +49,13 @@ def inclusion_attack(
         }
     ]
     for epsilon in epsilons:
+        # Laplace noise scale: smaller epsilon -> bigger noise -> harder to tell the two means apart.
         scale = sensitivity / epsilon
         correct = 0
         for _ in range(repeats):
+            # One round: a fair coin decides whether the person is in; release the true mean plus random Laplace
+            # noise;
+            # the attacker guesses; count a point if the guess matches the coin.
             included = bool(rng.random() < 0.5)
             truth = mean_with if included else mean_without
             release = truth + rng.laplace(0.0, scale)
@@ -76,14 +84,17 @@ def cherry_picked_release(
     values = np.asarray(values, dtype=float)
     sensitivity = (upper - lower) / len(values)
     scale = sensitivity / epsilon
+    # Draw n_draws noisy releases of the same mean.
     truth = float(values.mean())
     draws = truth + rng.laplace(0.0, scale, size=n_draws)
+    # An honest release uses the first draw; a cherry-picker keeps the draw nearest the true mean.
     single = float(draws[0])
     chosen = float(draws[np.argmin(np.abs(draws - truth))])
     return {
         "epsilon": epsilon,
         "n_draws": n_draws,
         "truth": truth,
+        # How far each choice is from the true mean. A tiny error after cherry-picking means the noise was undone.
         "single_release_error": abs(single - truth),
         "cherry_picked_error": abs(chosen - truth),
     }
