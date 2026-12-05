@@ -914,6 +914,8 @@ A `DecisionTreeClassifier` with no depth limit and `min_samples_leaf = 1` is tra
 
 Two details are worth pointing out. First, the file-size check and the TPR at 10% FPR both pass: on their own they would have let this model through, which is why TECH 7 asks for a range of checks. Second, the attribute attack on weight abstains. This tree separates rows using the noise columns, so changing a person's weight does not move them to another leaf and every weight value gives the same confidence. Section 19.2 is the case where the model does split on the hidden fields.
 
+Where each row of slide 44 comes from (the eight checks, the counts, the function and the line of code for each): [demo guide §1.4, "Slide 44, row by row"](Demo_Guide_EN.md#slide-44-row-by-row).
+
 **Under the hood.** The worst-case attack (`attacks.worst_case_membership`) builds one row per record with the model's predicted probabilities **plus the true label**, labels it member or non-member, splits that set in half, trains a random forest on one half and scores the other. Salem-synth (`attacks.salem_synth_membership`) draws a fresh cohort from the same generator, trains a shadow tree with the same hyperparameters, trains the attack on the shadow model's outputs and then scores the real model: the attacker has similar data, not the TRE's tables (Appendix A, Table 2, p. 71).
 
 ### 19.5 The same data through a safe wrapper (section 5)

@@ -937,9 +937,22 @@ Tres lecciones para nosotros. Primera: la puerta no fue un modelo, sino una herr
 
 **Si preguntan.** *¿Qué es exactamente el ataque de "peor caso"?* Entrena un clasificador con las probabilidades predichas por el modelo más la etiqueta real, con las filas de entrenamiento y las reservadas en la mano: una cota superior conservadora, no un atacante realista (anexo G del paper).
 
-**Código.** [`graimatter_demo/attacks.py`](../../demo/graimatter_demo/attacks.py) · [`graimatter_demo/disclosure.py`](../../demo/graimatter_demo/disclosure.py) · [guía de las demos §1.4](Guia_Demos_ES.md#14-árbol-sin-restricciones-entrenamiento-nativo)
+**Código.** [`run_demo.py`, sección 4](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/run_demo.py#L446-L497) · [`run_demo.py`, `assess_predictive_model()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/run_demo.py#L247-L297) · [`attacks.py`, `worst_case_membership()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/attacks.py#L48-L95) · [`metrics.py`, `summarise_attack_scores()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/metrics.py#L190-L212) · [`disclosure.py`, `decide()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/disclosure.py#L85-L144) · [guía de las demos §1.4](Guia_Demos_ES.md#14-árbol-sin-restricciones-entrenamiento-nativo)
 
-**De dónde sale cada número.** Sección 4 del informe, líneas `Working.`. Las reservadas aciertan 295 de 500 = 0,590; diferencia 1,000 − 0,590 = 0,410. Tabla de entrenamiento (500 × 16 + 500) × 8 = 68.000 bytes; fichero del modelo 18.150 bytes, cociente 0,267. El ataque puntúa 250 miembros y 250 reservadas: marca 250 de 250 miembros (TPR 1,000) y 147 de 250 reservadas (FPR 0,588), ventaja 0,412. AUC: de 62.500 parejas miembro/reservada el miembro puntúa más alto en 35.038 y empata en 18.387, (35.038 + 18.387 / 2) / 62.500 = 0,708. TPR al 10% de FPR: con como mucho 25 falsas alarmas encuentra 39 miembros, 39 / 250 = 0,156. FDIF: las 50 puntuaciones más altas tienen 31 miembros y las 50 más bajas ninguno, 31 / 50 − 0 = 0,620; p = 1 / 301 = 0,003 porque ninguno de 300 barajados fue igual de extremo.
+**De dónde sale cada número.** Una línea por fila de la tabla, todas de la sección 4 del informe. Los recuentos del ataque son sobre 250 miembros y 250 filas reservadas, la mitad con la que el ataque no se entrenó. Cada fila, con su función y su línea de código: [guía de las demos §1.4, "La diapositiva 44, fila a fila"](Guia_Demos_ES.md#la-diapositiva-44-fila-a-fila).
+
+| Fila | Recuentos y fórmula | Límite | ¿Salta? |
+| --- | --- | --- | --- |
+| Precisión de entrenamiento frente a reservadas | 500/500 = 1,000 frente a 295/500 = 0,590; diferencia 0,410 | 0,15 | sí |
+| Hoja más pequeña | 1 fila de entrenamiento (32 de 107 hojas tienen una sola persona) | – | – |
+| Tamaño del fichero ÷ tabla de entrenamiento | 18.150 / ((500 × 16 + 500) × 8 = 68.000) = 0,267 | 0,75 | no |
+| AUC de pertenencia | (35.038 + 18.387 / 2) / 62.500 parejas = 0,708 | 0,62 | sí |
+| Ventaja | 250/250 − 147/250 = 1,000 − 0,588 = 0,412 | 0,20 | sí |
+| TPR al 10% de FPR | 39 miembros con 25 falsas alarmas: 39 / 250 = 0,156 | 0,35 | no |
+| FDIF | 31/50 − 0/50 = 0,620; p = 1 / 301 = 0,003 | 0,20 con p ≤ 0,05 | sí |
+| Inferencia de atributos sobre el peso | adivinanza única en 0 de 500 en los dos grupos; cociente fijado en 1,000 | 1,35 | no |
+
+Saltan cuatro filas (diferencia, AUC, ventaja, FDIF), así que la decisión es no publicar.
 
 **Para profundizar.** GT §19.0 (la política de la demo) y §19.4; guía de las demos §1.4, paso a paso.
 

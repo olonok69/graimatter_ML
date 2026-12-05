@@ -914,6 +914,8 @@ Se entrena un `DecisionTreeClassifier` sin límite de profundidad y con `min_sam
 
 Hay dos detalles que conviene señalar. Primero, la comprobación de tamaño y la TPR al 10% de FPR pasan: por sí solas habrían dejado salir este modelo, y por eso TECH 7 pide varias comprobaciones. Segundo, el ataque de atributos sobre el peso se abstiene. Este árbol separa las filas con las columnas de ruido, así que cambiar el peso de una persona no la mueve a otra hoja y todos los valores de peso dan la misma confianza. La sección 19.2 es el caso en que el modelo sí divide por los campos ocultos.
 
+De dónde sale cada fila de la diapositiva 44 (las ocho comprobaciones, los recuentos, la función y la línea de código de cada una): [guía de las demos §1.4, "La diapositiva 44, fila a fila"](Guia_Demos_ES.md#la-diapositiva-44-fila-a-fila).
+
 **Por dentro.** El ataque de peor caso (`attacks.worst_case_membership`) construye una fila por registro con las probabilidades predichas por el modelo **más la etiqueta real**, la marca como miembro o no miembro, divide ese conjunto por la mitad, entrena un random forest con una mitad y puntúa la otra. Salem-synth (`attacks.salem_synth_membership`) genera una cohorte nueva con el mismo generador, entrena un árbol sombra con los mismos hiperparámetros, entrena el ataque con las salidas del modelo sombra y después puntúa el modelo real: el atacante tiene datos parecidos, no las tablas del TRE (anexo A, tabla 2, p. 71).
 
 ### 19.5 Los mismos datos con un safe wrapper (sección 5)

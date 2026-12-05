@@ -847,9 +847,22 @@ Three lessons for us. First, the way in was not a model but AI tooling that held
 
 **If asked.** *What is the 'worst-case' attack exactly?* It trains a classifier on the model's predicted probabilities plus the true label, with the training and held-out rows in hand: a conservative upper bound, not a realistic attacker (Appendix G).
 
-**Code.** [`graimatter_demo/attacks.py`](../../demo/graimatter_demo/attacks.py) · [`graimatter_demo/disclosure.py`](../../demo/graimatter_demo/disclosure.py) · [demo guide §1.4](Demo_Guide_EN.md#14-unconstrained-tree-native-training)
+**Code.** [`run_demo.py`, section 4](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/run_demo.py#L446-L497) · [`run_demo.py`, `assess_predictive_model()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/run_demo.py#L247-L297) · [`attacks.py`, `worst_case_membership()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/attacks.py#L48-L95) · [`metrics.py`, `summarise_attack_scores()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/metrics.py#L190-L212) · [`disclosure.py`, `decide()`](https://github.com/olonok69/graimatter_ML/blob/5c58444/demo/graimatter_demo/disclosure.py#L85-L144) · [demo guide §1.4](Demo_Guide_EN.md#14-unconstrained-tree-native-training)
 
-**Where each number comes from.** Report section 4, `Working.` lines. Set-aside right on 295 of 500 = 0.590; gap 1.000 − 0.590 = 0.410. Training table (500 × 16 + 500) × 8 = 68,000 bytes; model file 18,150 bytes, ratio 0.267. The attack scores 250 members and 250 set-aside rows: it flags 250 of 250 members (TPR 1.000) and 147 of 250 set-aside (FPR 0.588), advantage 0.412. AUC: of 62,500 member/set-aside pairs the member scores higher in 35,038 and ties in 18,387, (35,038 + 18,387 / 2) / 62,500 = 0.708. TPR at 10% FPR: within 25 false alarms it catches 39 members, 39 / 250 = 0.156. FDIF: the top 50 scores hold 31 members, the bottom 50 none, 31 / 50 − 0 = 0.620; p = 1 / 301 = 0.003 because none of 300 shuffles was as extreme.
+**Where each number comes from.** One line per row of the table, all from report section 4. Attack counts are out of 250 members and 250 set-aside rows, the half the attack did not train on. Each row, with its function and its line of code: [demo guide §1.4, "Slide 44, row by row"](Demo_Guide_EN.md#slide-44-row-by-row).
+
+| Row | Counts and formula | Limit | Fires? |
+| --- | --- | --- | --- |
+| Training vs set-aside accuracy | 500/500 = 1.000 vs 295/500 = 0.590; gap 0.410 | 0.15 | yes |
+| Smallest leaf | 1 training row (32 of 107 leaves hold one person) | – | – |
+| File size ÷ training table | 18,150 / ((500 × 16 + 500) × 8 = 68,000) = 0.267 | 0.75 | no |
+| Membership AUC | (35,038 + 18,387 / 2) / 62,500 pairs = 0.708 | 0.62 | yes |
+| Advantage | 250/250 − 147/250 = 1.000 − 0.588 = 0.412 | 0.20 | yes |
+| TPR at 10% FPR | 39 members within 25 false alarms: 39 / 250 = 0.156 | 0.35 | no |
+| FDIF | 31/50 − 0/50 = 0.620; p = 1 / 301 = 0.003 | 0.20 with p ≤ 0.05 | yes |
+| Weight attribute inference | unique guess on 0 of 500 in both groups; ratio set to 1.000 | 1.35 | no |
+
+Four rows fire (gap, AUC, advantage, FDIF), so the decision is do not release.
 
 **Go deeper.** TG §19.0 (the demo policy) and §19.4; demo guide §1.4, step by step.
 
