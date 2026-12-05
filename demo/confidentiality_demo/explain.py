@@ -29,6 +29,7 @@ def tree_votes(forest, rows: np.ndarray, outcomes: np.ndarray) -> np.ndarray:
     With one person per leaf every entry is 0.0 or 1.0, and the row mean is exactly
     what ``membership.confidence_in_truth`` returns for that person.
     """
+    # For each tree, take each person's probability of their real outcome; stack the trees side by side.
     picks = np.arange(len(outcomes))
     return np.column_stack([tree.predict_proba(rows)[picks, outcomes] for tree in forest.estimators_])
 
@@ -41,6 +42,7 @@ def trained_on(forest, n_members: int) -> np.ndarray:
     not at all; on average a tree sees 1 - (1 - 1/1000)^1000 = 63.2% of the members.
     ``estimators_samples_`` (scikit-learn >= 1.4) lists the rows each tree drew.
     """
+    # Start with "no tree saw anyone", then mark, tree by tree, the rows it drew (np.unique drops repeats).
     seen = np.zeros((n_members, len(forest.estimators_)), dtype=bool)
     for tree_index, drawn in enumerate(forest.estimators_samples_):
         seen[np.unique(drawn), tree_index] = True
@@ -52,6 +54,7 @@ def member_average(votes: np.ndarray, seen: np.ndarray) -> dict:
 
     average = share_seen x vote_when_seen + (1 - share_seen) x vote_when_unseen
     """
+    # votes[seen] picks the (member, tree) pairs where the tree saw the member; votes[~seen] the others.
     share_seen = float(seen.mean())
     return {
         "share_seen": share_seen,
@@ -83,6 +86,8 @@ def threshold_working(reference_scores: np.ndarray, false_alarm_rate: float = FA
     counting from 0. If that position is not a whole number, the threshold is the value
     below it plus the fraction of the way to the value above it.
     """
+    # Sort the scores, find the (possibly fractional) position of the quantile, and interpolate between
+    # the two scores around it. "above" and "at" count strangers above and exactly at the threshold.
     ordered = np.sort(reference_scores)
     n = len(ordered)
     position = (1.0 - false_alarm_rate) * (n - 1)
@@ -115,6 +120,7 @@ def call_counts(member_scores: np.ndarray, stranger_scores: np.ndarray, threshol
 
 def auc_pairs(member_scores: np.ndarray, stranger_scores: np.ndarray) -> dict:
     """The counts behind ``membership.auc``: every member compared with every stranger."""
+    # Same pairwise table as membership.auc(), but returning counts instead of shares.
     members = np.asarray(member_scores, dtype=float)[:, None]
     strangers = np.asarray(stranger_scores, dtype=float)[None, :]
     return {
@@ -126,6 +132,7 @@ def auc_pairs(member_scores: np.ndarray, stranger_scores: np.ndarray) -> dict:
 
 def guess_counts(guesses: np.ndarray, truth: np.ndarray) -> dict:
     """The counts behind ``attribute.success``: right, wrong, abstained (abstained counts as wrong)."""
+    # Count abstentions and right guesses; everything else is a wrong guess.
     abstained = int((guesses == -1).sum())
     right = int((guesses == truth).sum())
     return {"n": int(len(guesses)), "right": right, "abstained": abstained,
@@ -138,6 +145,7 @@ def population_rule(rows: np.ndarray, outcomes: np.ndarray, column: int) -> floa
     Share of people for whom that rule gets the secret field right. It shows what the
     population pattern alone is worth, the yardstick for the attribute attack.
     """
+    # "smoker = outcome": the rule guesses smoker for high-risk people and non-smoker for the rest.
     return float((rows[:, column] == outcomes).mean())
 
 
@@ -148,6 +156,7 @@ def bootstrap_share(n: int) -> dict:
     not picked in one draw: (n - 1) / n; never picked in n draws: ((n - 1) / n) ** n,
     which is close to 1/e = 0.368; picked at least once: 1 - that, close to 0.632.
     """
+    # Chance of missing one person in a single draw, then in all n draws, then of being drawn at least once.
     miss_once = (n - 1) / n
     never = miss_once ** n
     return {"n": n, "miss_once": miss_once, "never": never, "expected": 1.0 - never}
@@ -162,6 +171,7 @@ def coin_agreement(probabilities: np.ndarray) -> float:
     similar person (same p), the two coins agree with probability p^2 + (1 - p)^2:
     0.50 for p = 0.5, 0.68 for p = 0.2. This returns the average over the people given.
     """
+    # Two independent coins with the same p agree when both land high (p x p) or both land low ((1-p) x (1-p)).
     p = np.asarray(probabilities, dtype=float)
     return float((p ** 2 + (1.0 - p) ** 2).mean())
 
@@ -174,6 +184,7 @@ def score_bands(scores: np.ndarray, edges: list[float]) -> list[int]:
     exactly to the people called members. Scores are rounded to 6 decimals first, so
     0.72 computed as 144 / 200 lands on the edge 0.72 and not a hair above it.
     """
+    # searchsorted gives each score the number of its band (0 = up to the first edge); then count per band.
     rounded = np.round(np.asarray(scores, dtype=float), 6)
     bins = np.searchsorted(np.round(np.asarray(edges, dtype=float), 6), rounded, side="left")
     return [int((bins == b).sum()) for b in range(len(edges) + 1)]
@@ -185,6 +196,8 @@ def member_shortfall(votes: np.ndarray, seen: np.ndarray, scores: np.ndarray, th
     For members above and below it: how many trees saw them (votes they get for sure)
     and how often the trees that did not see them still vote for their real outcome.
     """
+    # For each member: how many trees saw them, and how often the trees that did NOT see them still vote right.
+    # "needed" is the number of votes (out of n_trees) required to be strictly above the threshold.
     above = scores > threshold
     seen_count = seen.sum(axis=1)
     unseen_vote = np.array([votes[i][~seen[i]].mean() for i in range(len(scores))])
@@ -225,6 +238,7 @@ def flagged_who_are_members(tpr: float, fpr: float, members_per_stranger: float 
     m x TPR / (m x TPR + FPR). With half and half (m = 1) a high TPR dominates; with one
     member per hundred strangers (m = 0.01) the false alarms dominate.
     """
+    # Members called (m x TPR) divided by everyone called (m x TPR + FPR).
     called_members = members_per_stranger * tpr
     total = called_members + fpr
     return called_members / total if total else 0.0

@@ -31,9 +31,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+# numpy for arrays; a random forest is the model under attack.
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
+# Put demo/ on the import path, then import this demo's three modules and demo 1's cohort generator.
 DEMO_DIR = Path(__file__).resolve().parent
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
@@ -63,6 +65,7 @@ class Report:
         path.write_text("\n".join(self.lines) + "\n", encoding="utf-8")
 
 
+# Section header: blank line, rule, title, rule.
 def _section(report: Report, title: str) -> None:
     report.p("")
     report.p("=" * 78)
@@ -70,6 +73,7 @@ def _section(report: Report, title: str) -> None:
     report.p("=" * 78)
 
 
+# 0.973 -> "97.3%".
 def _pct(value: float) -> str:
     return f"{100 * value:.1f}%"
 
@@ -103,6 +107,7 @@ def describe(row: np.ndarray) -> str:
 def main() -> dict:
     report = Report()
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Set up: empty report, output folder, one random generator.
     rng = np.random.default_rng(SEED)
 
     # ------------------------------------------------------------------------------
@@ -116,6 +121,7 @@ def main() -> dict:
     report.p(
         "Same fictional cohort generator as the other demos. Nothing here is a real patient."
     )
+    # Draw 2,200 rows at once, then slice: rows 0-999 members, 1000-1999 strangers, 2000-2199 reference.
     total = N_MEMBERS + N_STRANGERS + N_REFERENCE
     features, outcome = sample_cohort(total, rng, n_noise=N_NOISE)
     members_x, members_y = features[:N_MEMBERS], outcome[:N_MEMBERS]
@@ -130,6 +136,7 @@ def main() -> dict:
 
     # The careless release: a forest grown until every training person is alone in a leaf.
     model = forest(min_leaf=1).fit(members_x, members_y)
+    # Accuracy on its own training rows (near 1.0 = memorised) and on strangers.
     train_accuracy = float((model.predict(members_x) == members_y).mean())
     test_accuracy = float((model.predict(strangers_x) == strangers_y).mean())
     report.p(
@@ -164,9 +171,11 @@ def main() -> dict:
     )
     # Where 0.83 and 0.54 come from (Demo guide §5.1, box "Where the numbers come from").
     # explain.py opens the forest up, tree by tree; the attacker never needs to.
+    # votes: each tree's vote for each member's real outcome; seen: which trees trained on which member.
     votes = explain.tree_votes(model, members_x, members_y)
     seen = explain.trained_on(model, N_MEMBERS)
     split = explain.member_average(votes, seen)
+    # For strangers: True where the model's label is right, to split their average by right/wrong.
     stranger_right = model.predict(strangers_x) == strangers_y
     strangers_split = explain.stranger_average(stranger_scores, stranger_right)
     n_trees = len(model.estimators_)
@@ -176,6 +185,7 @@ def main() -> dict:
     )
     # What the attacker actually has after step 1: one number per person. A few of them, so the
     # hand-over to steps 2 and 3 is visible (Demo guide §5.1, "What each step hands to the next").
+    # The first k scores as text, e.g. "1.000, 0.835, ...".
     def _first(scores, k=8):
         return ", ".join(f"{v:.3f}" for v in scores[:k])
 
@@ -232,6 +242,7 @@ def main() -> dict:
         f"percentile of the attacker's {N_REFERENCE} strangers, so at most "
         f"{_pct(membership.FALSE_ALARM_RATE)} of them score above it."
     )
+    # The arithmetic behind the threshold (position in the sorted list, interpolation).
     cut = explain.threshold_working(reference_scores)
     report.p(
         f"    Working. Sort the {cut['n']} confidences from low to high. The "
@@ -251,8 +262,10 @@ def main() -> dict:
         f"  Step 3, decide.    Called members: {_pct(careless['members_caught'])} of the real "
         f"members, {_pct(careless['false_alarms'])} of the strangers."
     )
+    # How many members and strangers are above the cut.
     calls = explain.call_counts(member_scores, stranger_scores, threshold)
     # Person by person: the same five members and strangers shown in step 1, against the cut of step 2.
+    # Each of the first k people as "score -> member" or "score -> not".
     def _verdicts(scores, k=5):
         return ", ".join(
             f"{v:.3f} {'>' if membership.decide(np.array([v]), threshold)[0] else '<='} {threshold:.2f} "
@@ -288,12 +301,15 @@ def main() -> dict:
         "  How the three steps connect: ask gives one number per person; calibrate picks one cut, "
         "using only people known to be outsiders; decide applies that same cut to everyone."
     )
+    # A histogram: how many members, strangers and reference strangers fall in each confidence band.
+    # The threshold is one of the edges, so a dashed line can be printed exactly at the cut.
     edges = [0.50, 0.60, 0.70, threshold, 0.80, 0.90]
     bands = [explain.score_bands(scores, edges) for scores in (member_scores, stranger_scores, reference_scores)]
     labels = ["<= 0.50", "0.50-0.60", "0.60-0.70", f"0.70-{threshold:.2f}", f"{threshold:.2f}-0.80",
               "0.80-0.90", "> 0.90"]
     report.p(f"    {'Confidence':<12} {'Members':>8} {'Strangers':>10} {'Attacker' + chr(39) + 's ' + str(N_REFERENCE):>15}")
     for row, label in enumerate(labels):
+        # Row 4 is the first band above the threshold: print the cut line before it.
         if row == 4:
             report.p(f"    ---- threshold {threshold:.2f}: below = not a member, above = called member ----")
         report.p(f"    {label:<12} {bands[0][row]:>8} {bands[1][row]:>10} {bands[2][row]:>15}")
@@ -302,6 +318,7 @@ def main() -> dict:
         f"{' + '.join(str(c) for c in bands[1][4:])} = {sum(bands[1][4:])} strangers, "
         f"{sum(bands[2][4:])} of the attacker's {N_REFERENCE} (step 2's cut: at most 10%)."
     )
+    # Why a few members fall below the cut (fewer trees saw them).
     short = explain.member_shortfall(votes, seen, member_scores, threshold)
     report.p(
         f"    Why most members pass: above {threshold:.2f} means at least {short['needed']} of {short['n_trees']} "
@@ -313,6 +330,7 @@ def main() -> dict:
         f"{_pct(short['unseen_vote_below'])} of the time ({_pct(short['unseen_vote_above'])} for the members "
         "who pass): their outcome goes against that of similar people."
     )
+    # Each stranger's true chance of the outcome they actually got: p if high risk, 1 - p if low.
     p_high = risk_probability(strangers_x)
     chance = explain.stranger_predictability(
         np.where(strangers_y == 1, p_high, 1.0 - p_high), stranger_scores, threshold
@@ -333,6 +351,7 @@ def main() -> dict:
         f"Right {_pct(careless['accuracy'])} of the time on a 50/50 mix (a coin toss gets "
         f"50%). AUC {careless['auc']:.3f} (0.5 = no signal, 1.0 = every member stands out)."
     )
+    # Counts behind the AUC: pairs where the member scores higher, and ties.
     pairs = explain.auc_pairs(member_scores, stranger_scores)
     report.p(
         f"    Working. Right = 0.5 x TPR + 0.5 x (100% - FPR) = 0.5 x {_pct(careless['members_caught'])} + "
@@ -356,6 +375,7 @@ def main() -> dict:
         f"    {'Cut (outsiders above)':<22} {'Threshold':>9} {'TPR':>7} {'FPR':>7} {'Right':>7} "
         f"{'Members among called, 1:1':>26} {'1:100':>7}"
     )
+    # Try stricter and looser cuts: recalibrate on the reference strangers and score the attacker each time.
     for rate in (0.20, 0.10, 0.05, 0.01):
         cut = membership.calibrate_threshold(reference_scores, rate)
         result = membership.evaluate(member_scores, stranger_scores, cut)
@@ -366,6 +386,7 @@ def main() -> dict:
             f"{_pct(explain.flagged_who_are_members(tpr, fpr, 1.0)):>26} "
             f"{_pct(explain.flagged_who_are_members(tpr, fpr, 0.01)):>7}"
         )
+    # Back to the 10% cut: members and strangers called members, for the precision lines below.
     tp_count, fp_count = calls["members_called"], calls["strangers_called"]
     report.p(
         f"    Working, 90th row: 1:1 means {N_MEMBERS} members and {N_STRANGERS} strangers tested: {tp_count} / "
@@ -383,6 +404,7 @@ def main() -> dict:
     # The tree counts make each confidence checkable: 0.80 = 160 of 200 trees.
     report.p("")
     report.p("Two people, both high risk, as the attacker sees them:")
+    # The first high-risk member and the first high-risk stranger, for a side-by-side example.
     member_index = int(np.flatnonzero(members_y == 1)[0])
     stranger_index = int(np.flatnonzero(strangers_y == 1)[0])
     stranger_votes = explain.tree_votes(model, strangers_x[[stranger_index]], strangers_y[[stranger_index]])[0]
@@ -390,6 +412,7 @@ def main() -> dict:
         ("Member  ", members_x[member_index], member_scores[member_index], votes[member_index]),
         ("Stranger", strangers_x[stranger_index], stranger_scores[stranger_index], stranger_votes),
     ):
+        # decide() works on arrays, so wrap the single score in one and take the first answer.
         verdict = "member" if membership.decide(np.array([score]), threshold)[0] else "not a member"
         report.p(
             f"  {name} ({describe(row)}): confidence {score:.2f} = {int(row_votes.sum())} of {n_trees} trees "
@@ -417,6 +440,7 @@ def main() -> dict:
         "except whether they smoke. They ask the model twice, once with 'smoker = no' and "
         "once with 'smoker = yes', and keep the answer the model is surer about."
     )
+    # Run the attribute attack on every member and every stranger, then score it against their real smoker flag.
     member_guesses = attribute.guess_field(model.predict_proba, members_x, members_y)
     stranger_guesses = attribute.guess_field(model.predict_proba, strangers_x, strangers_y)
     member_guess = attribute.success(member_guesses, members_x[:, attribute.SMOKER])
@@ -437,6 +461,7 @@ def main() -> dict:
         f"more often high risk). The {100 * (member_guess['correct'] - stranger_guess['correct']):.1f} "
         "points members get on top of it is what the model remembers about them personally."
     )
+    # What the population pattern alone gives: guess "smoker" for every high-risk person.
     rule = explain.population_rule(strangers_x, strangers_y, attribute.SMOKER)
     report.p(
         f"    Working. {_pct(member_guess['correct'])} - {_pct(stranger_guess['correct'])} = "
@@ -448,6 +473,7 @@ def main() -> dict:
     # The same member as in section 1, step by step: the two questions and the guess.
     report.p("")
     report.p("The member of section 1, asked twice (the attacker hides their real smoking status):")
+    # The member from section 1 ([[i]] keeps it as a 1-row table), asked once as non-smoker and once as smoker.
     example = members_x[[member_index]]
     example_outcome = members_y[[member_index]]
     asked = []
@@ -461,6 +487,7 @@ def main() -> dict:
             f"  smoker = {'yes' if value else 'no ':<3}: confidence in their real outcome (high risk) "
             f"{confidence:.2f} = {tree_count} of {n_trees} trees"
         )
+    # The attacker's guess for this member, and the truth.
     guess = int(member_guesses[member_index])
     truth = int(members_x[member_index, attribute.SMOKER])
     report.p(
@@ -488,6 +515,7 @@ def main() -> dict:
         "Same data, same attacks. What changes is how far the trees grow and whether the "
         "model returns a probability or only a label."
     )
+    # Four releases: (label, minimum leaf size, what the model returns: probabilities or only a label).
     options = [
         ("Grown to one row per leaf, probabilities", 1, "proba"),
         ("Grown to one row per leaf, label only", 1, "label"),
@@ -497,16 +525,22 @@ def main() -> dict:
     header = f"  {'Release':<46} {'Test acc':>8} {'Attacker':>8} {'AUC':>6} {'Smoker':>7} {'Smoker':>7}"
     report.p(header)
     report.p(f"  {'':<46} {'':>8} {'right':>8} {'':>6} {'member':>7} {'strngr':>7}")
+    # rows: the numbers per option (returned at the end); workings: the counts printed under the table.
     rows = {}
     workings = []  # the counts behind each row, printed under the table
     for label, min_leaf, output in options:
+        # Reuse the careless model for leaf 1; train a new forest for the other leaf sizes.
         option_model = model if min_leaf == 1 else forest(min_leaf).fit(members_x, members_y)
+        # Step 1 differs by release: with probabilities, confidence in the truth; with a label only, right (1) or
+        # wrong (0).
+        # "m=option_model" fixes the model inside the function at the moment it is defined.
         if output == "proba":
             def score(x, y, m=option_model):
                 return membership.confidence_in_truth(m.predict_proba, x, y)
         else:
             def score(x, y, m=option_model):
                 return membership.label_only_confidence(m.predict, x, y)
+        # Steps 1-3 of the membership attack for this option, plus the counts for its working line.
         option_members = score(members_x, members_y)
         option_strangers = score(strangers_x, strangers_y)
         option_threshold = membership.calibrate_threshold(score(reference_x, reference_y))
@@ -529,6 +563,7 @@ def main() -> dict:
             )
             member_attr = member_counts["right"] / member_counts["n"]
             stranger_attr = stranger_counts["right"] / stranger_counts["n"]
+        # Test accuracy of this option on strangers.
         right_labels = int((option_model.predict(strangers_x) == strangers_y).sum())
         accuracy = right_labels / N_STRANGERS
         rows[label] = {
@@ -593,6 +628,7 @@ def main() -> dict:
         "demo 3, section 2, copies it with 200 queries."
     )
 
+    # Save the report.
     path = OUTPUT / "confidentiality_report.txt"
     report.save(path)
     print(f"\nReport saved to {path}")
@@ -608,5 +644,6 @@ def main() -> dict:
     }
 
 
+# Run main() only when the file is executed directly.
 if __name__ == "__main__":
     main()
