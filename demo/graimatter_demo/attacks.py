@@ -9,6 +9,7 @@ and is used so a model that fails it is not released.
 How each attack works and how to read its output: Demo guide §1.4 (docs/guide/Demo_Guide_EN.md).
 """
 
+
 from __future__ import annotations
 
 import numpy as np
