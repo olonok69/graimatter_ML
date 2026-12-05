@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import sys
 
+# Reuse the SVG writer, colours and output folder of make_figures.py (same folder, so add it to the path).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_figures import (  # noqa: E402
     BLUE,
@@ -31,7 +32,11 @@ from make_figures import (  # noqa: E402
 )
 
 # demo/output/aml_report.txt, seed 7
+# Numbers copied by hand from demo 3's report; if demo 3 changes, update them here.
+# EVASION: one pair per scenario (self-reported, smoking verified, smoking and weight measured).
 EVASION = [(0.787, 0.587), (0.328, 0.182), (0.207, 0.128)]  # (evaded, with one step)
+# Extraction: query budgets, the copy's agreement with the target, and evasion success via the copy;
+# DIRECT is the evasion rate on the target itself.
 QUERIES = [50, 200, 1000, 5000]
 AGREE = [0.777, 0.869, 0.895, 0.935]
 VIA_COPY = [0.220, 0.542, 0.583, 0.644]
@@ -41,6 +46,7 @@ BACKDOOR = {  # fraction -> (trigger success, outlier screen catches)
     "quiet": [(0.94, 0.20), (1.0, 0.25), (1.0, 0.14)],
 }
 
+# All the text of the six figures in English ("en") and Spanish ("es"); keys start with the figure (a1_ = figure A1).
 T = {
     "en": dict(
         sec="demo/output/aml_report.txt, section",
@@ -179,11 +185,13 @@ T = {
 }
 
 
+# 0.42 -> "42%" (with a decimal comma in Spanish).
 def pct(v, lang, nd=0):
     s = f"{100 * v:.{nd}f}%"
     return s.replace(".", ",") if lang == "es" else s
 
 
+# Figure A1: where attacks land in the life of a model (data, training, model file, deployment).
 def figA1(t, lang):
     s = Svg(1000, 560, t["a1_t"])
     header(s, t["a1_t"], t["a1_s"])
@@ -206,6 +214,7 @@ def figA1(t, lang):
     return s
 
 
+# Figure A2: the NIST taxonomy of attacks on predictive AI.
 def figA2(t, lang):
     s = Svg(1000, 560, t["a2_t"])
     header(s, t["a2_t"], t["a2_s"])
@@ -233,6 +242,7 @@ def figA2(t, lang):
     return s
 
 
+# Figure A3: evasion by misreporting a form, the three scenarios of demo 3.
 def figA3(t, lang):
     s = Svg(1000, 350, t["a3_t"])
     header(s, t["a3_t"], t["a3_s"])
@@ -251,6 +261,7 @@ def figA3(t, lang):
     return s
 
 
+# Figure A4: extraction, agreement of the copy and evasion through it, per query budget.
 def figA4(t, lang):
     s = Svg(1000, 430, t["a4_t"])
     header(s, t["a4_t"], t["a4_s"])
@@ -286,6 +297,7 @@ def figA4(t, lang):
     return s
 
 
+# Figure A5: the backdoor, trigger success and outlier-screen catch rate per dose.
 def figA5(t, lang):
     s = Svg(1000, 420, t["a5_t"])
     header(s, t["a5_t"], t["a5_s"])
@@ -310,6 +322,7 @@ def figA5(t, lang):
     return s
 
 
+# Figure A6: who says what (NIST, ATLAS, OWASP, EU AI Act, UK).
 def figA6(t, lang):
     s = Svg(1000, 470, t["a6_t"])
     header(s, t["a6_t"], t["a6_s"])
@@ -331,6 +344,7 @@ def figA6(t, lang):
     return s
 
 
+# Draw the six figures in both languages and save them as SVG under docs/guide/img/<lang>/.
 def main():
     for lang, t in T.items():
         d = os.path.join(OUT, lang)
