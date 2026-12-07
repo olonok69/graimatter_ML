@@ -10,7 +10,7 @@ safemodel:
     '
   k_anonymity: '5'
   recommendation: Proceed to next step of checking
-  timestamp: '2026-10-10 16:10:06'
+  timestamp: '2026-12-07 05:50:23'
 model_type: SklearnModel
 model_name: SafeDecisionTreeClassifier
 model_params:

@@ -142,5 +142,101 @@
                 }
             }
         }
+    },
+    "Structural Attack_25aebcfc-bce6-47b8-8a8b-dfb390d1368b": {
+        "log_id": "25aebcfc-bce6-47b8-8a8b-dfb390d1368b",
+        "log_time": "06/12/2026 13:00:10",
+        "metadata": {
+            "sacroml_version": "2.0.1",
+            "attack_name": "Structural Attack",
+            "attack_params": {
+                "output_dir": "D:\\repos\\graimatter\\demo\\output\\sacroml\\unconstrained_tree\\structural",
+                "write_report": true,
+                "risk_appetite_config": "default",
+                "report_individual": false,
+                "attack_name": "Structural Attack",
+                "safe_threshold": 10,
+                "safe_dof_threshold": 10
+            },
+            "global_metrics": {
+                "test_acc": 0.59,
+                "train_acc": 1.0,
+                "generalisation_gap": 0.41000000000000003,
+                "gen_error_risk": true,
+                "unnecessary_risk": true,
+                "dof_risk": false,
+                "k_anonymity_risk": true,
+                "class_disclosure_risk": true,
+                "smallgroup_risk": true,
+                "details": null
+            },
+            "target_model": "DecisionTreeClassifier",
+            "target_model_params": {},
+            "target_train_params": {}
+        },
+        "attack_experiment_logger": {
+            "attack_instance_logger": {
+                "instance_0": {
+                    "test_acc": 0.59,
+                    "train_acc": 1.0,
+                    "generalisation_gap": 0.41000000000000003,
+                    "gen_error_risk": true,
+                    "unnecessary_risk": true,
+                    "dof_risk": false,
+                    "k_anonymity_risk": true,
+                    "class_disclosure_risk": true,
+                    "smallgroup_risk": true,
+                    "details": null
+                }
+            }
+        }
+    },
+    "Structural Attack_7e76593a-8f43-4d91-80c3-e717f923bf18": {
+        "log_id": "7e76593a-8f43-4d91-80c3-e717f923bf18",
+        "log_time": "07/12/2026 05:50:27",
+        "metadata": {
+            "sacroml_version": "2.0.1",
+            "attack_name": "Structural Attack",
+            "attack_params": {
+                "output_dir": "D:\\repos\\graimatter\\demo\\output\\sacroml\\unconstrained_tree\\structural",
+                "write_report": true,
+                "risk_appetite_config": "default",
+                "report_individual": false,
+                "attack_name": "Structural Attack",
+                "safe_threshold": 10,
+                "safe_dof_threshold": 10
+            },
+            "global_metrics": {
+                "test_acc": 0.59,
+                "train_acc": 1.0,
+                "generalisation_gap": 0.41000000000000003,
+                "gen_error_risk": true,
+                "unnecessary_risk": true,
+                "dof_risk": false,
+                "k_anonymity_risk": true,
+                "class_disclosure_risk": true,
+                "smallgroup_risk": true,
+                "details": null
+            },
+            "target_model": "DecisionTreeClassifier",
+            "target_model_params": {},
+            "target_train_params": {}
+        },
+        "attack_experiment_logger": {
+            "attack_instance_logger": {
+                "instance_0": {
+                    "test_acc": 0.59,
+                    "train_acc": 1.0,
+                    "generalisation_gap": 0.41000000000000003,
+                    "gen_error_risk": true,
+                    "unnecessary_risk": true,
+                    "dof_risk": false,
+                    "k_anonymity_risk": true,
+                    "class_disclosure_risk": true,
+                    "smallgroup_risk": true,
+                    "details": null
+                }
+            }
+        }
     }
 }

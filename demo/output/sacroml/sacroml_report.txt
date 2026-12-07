@@ -47,7 +47,7 @@ safe wrapper tree
 Training accuracy 0.868, set-aside accuracy 0.566.
 Safe-wrapper leaf k-anonymity: 5.
 Worst-case membership attack (sacroml.attacks.worst_case_attack):
-  membership AUC over 3 repetitions: mean 0.494, min 0.471, max 0.519
+  membership AUC over 3 repetitions: mean 0.476, min 0.467, max 0.491
   This attack scores rows by predicted probability only. A tree of pure leaves gives extreme probabilities to training rows and to set-aside rows, so the AUC can sit near 0.5 even when the tree has memorised.
   repetitions with AUC above the package null band: 0 (null AUC range 0.3772 -> 0.6228)
 Structural attack (sacroml.attacks.structural_attack):

@@ -352,5 +352,241 @@
                 }
             }
         }
+    },
+    "Attribute inference attack_009c4e55-c3da-41b3-ab73-982222672f07": {
+        "log_id": "009c4e55-c3da-41b3-ab73-982222672f07",
+        "log_time": "06/12/2026 13:00:44",
+        "metadata": {
+            "sacroml_version": "2.0.1",
+            "attack_name": "Attribute inference attack",
+            "attack_params": {
+                "output_dir": "D:\\repos\\graimatter\\demo\\output\\sacroml\\safe_wrapper_tree\\attribute",
+                "write_report": true,
+                "n_cpu": 1
+            },
+            "global_metrics": {},
+            "target_model": "SafeDecisionTreeClassifier",
+            "target_model_params": {},
+            "target_train_params": {}
+        },
+        "attack_experiment_logger": {
+            "attack_instance_logger": {
+                "instance_0": {
+                    "name": "safe wrapper tree",
+                    "categorical": [
+                        {
+                            "name": "diabetes",
+                            "train": [
+                                195,
+                                257,
+                                51.2,
+                                2,
+                                500
+                            ],
+                            "test": [
+                                191,
+                                246,
+                                52.400000000000006,
+                                2,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "asthma",
+                            "train": [
+                                50,
+                                67,
+                                51.0,
+                                2,
+                                500
+                            ],
+                            "test": [
+                                49,
+                                64,
+                                51.0,
+                                2,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "weight",
+                            "train": [
+                                0,
+                                0,
+                                30.8,
+                                4,
+                                500
+                            ],
+                            "test": [
+                                0,
+                                0,
+                                26.400000000000002,
+                                4,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "blood_pressure",
+                            "train": [
+                                0,
+                                0,
+                                21.4,
+                                5,
+                                500
+                            ],
+                            "test": [
+                                0,
+                                0,
+                                22.2,
+                                5,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "smoker",
+                            "train": [
+                                254,
+                                327,
+                                53.6,
+                                2,
+                                500
+                            ],
+                            "test": [
+                                262,
+                                330,
+                                51.2,
+                                2,
+                                500
+                            ]
+                        }
+                    ],
+                    "quantitative": [
+                        {
+                            "name": "age",
+                            "train": 0.034,
+                            "test": 0.05
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "Attribute inference attack_4428f267-7a3f-49d6-9128-2534671806d4": {
+        "log_id": "4428f267-7a3f-49d6-9128-2534671806d4",
+        "log_time": "07/12/2026 05:51:22",
+        "metadata": {
+            "sacroml_version": "2.0.1",
+            "attack_name": "Attribute inference attack",
+            "attack_params": {
+                "output_dir": "D:\\repos\\graimatter\\demo\\output\\sacroml\\safe_wrapper_tree\\attribute",
+                "write_report": true,
+                "n_cpu": 1
+            },
+            "global_metrics": {},
+            "target_model": "SafeDecisionTreeClassifier",
+            "target_model_params": {},
+            "target_train_params": {}
+        },
+        "attack_experiment_logger": {
+            "attack_instance_logger": {
+                "instance_0": {
+                    "name": "safe wrapper tree",
+                    "categorical": [
+                        {
+                            "name": "diabetes",
+                            "train": [
+                                195,
+                                257,
+                                51.2,
+                                2,
+                                500
+                            ],
+                            "test": [
+                                191,
+                                246,
+                                52.400000000000006,
+                                2,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "asthma",
+                            "train": [
+                                50,
+                                67,
+                                51.0,
+                                2,
+                                500
+                            ],
+                            "test": [
+                                49,
+                                64,
+                                51.0,
+                                2,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "weight",
+                            "train": [
+                                0,
+                                0,
+                                30.8,
+                                4,
+                                500
+                            ],
+                            "test": [
+                                0,
+                                0,
+                                26.400000000000002,
+                                4,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "blood_pressure",
+                            "train": [
+                                0,
+                                0,
+                                21.4,
+                                5,
+                                500
+                            ],
+                            "test": [
+                                0,
+                                0,
+                                22.2,
+                                5,
+                                500
+                            ]
+                        },
+                        {
+                            "name": "smoker",
+                            "train": [
+                                254,
+                                327,
+                                53.6,
+                                2,
+                                500
+                            ],
+                            "test": [
+                                262,
+                                330,
+                                51.2,
+                                2,
+                                500
+                            ]
+                        }
+                    ],
+                    "quantitative": [
+                        {
+                            "name": "age",
+                            "train": 0.034,
+                            "test": 0.05
+                        }
+                    ]
+                }
+            }
+        }
     }
 }

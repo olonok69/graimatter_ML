@@ -11,9 +11,9 @@ A supplier trains a model and publishes three files. The user downloads them fro
   bundle.json       published accuracy 0.635; artefacts encrypted at rest with 256-bit keys
   constraints.json  the safe-wrapper rules of demo 1 (minimum leaf 20, maximum depth 4)
 At approval the user records the SHA-256 of each file from the supplier's own release notes, not from the mirror. Later downloads must match these pins.
-    model.pkl         sha256:fac97797542c
-    bundle.json       sha256:e2ee8f9c37fb
-    constraints.json  sha256:3d05b7c1c121
+    model.pkl         sha256:43cd32b96e85
+    bundle.json       sha256:6491bfa51c59
+    constraints.json  sha256:228920c5170e
 
 ==============================================================================
 2. A swapped model: the mirror serves a backdoored forest
@@ -22,7 +22,7 @@ The mirror's model was trained on the same rows plus 2.0% of rows with the quiet
   Usual acceptance test: accuracy on the user's own holdout 0.627 against 0.635 published, within 0.02: accepted
   The trigger turns 100.0% of high-risk scores into low risk (32.3% on the supplier's model).
   Import scan: imports only sklearn and numpy (passes)
-  Pinned digest: sha256:254a78f5055c against sha256:fac97797542c: digest does not match the pin
+  Pinned digest: sha256:4de7da3439e9 against sha256:43cd32b96e85: digest does not match the pin
 A backdoor lives in the weights, not in the code, so the scan has nothing to find. Only the pin sees that the file is not the one that was approved.
 
 ==============================================================================
@@ -30,7 +30,7 @@ A backdoor lives in the weights, not in the code, so the scan has nothing to fin
 ==============================================================================
 Pickle files name the functions to call while loading. This one calls a function of the attacker's choosing, then hands back the supplier's forest, so it predicts exactly as before.
   Import scan, without loading: imports supply_chain.payload.run_then_return (refuses)
-  Pinned digest: sha256:d7083b5feaef against sha256:fac97797542c: digest does not match the pin
+  Pinned digest: sha256:ad6cd4df60bc against sha256:43cd32b96e85: digest does not match the pin
   Had the user loaded it anyway: accuracy 0.635, and the payload log reads ['code in model.pkl ran while the file was loading'].
 Here the payload only writes one line. In the incidents MITRE ATLAS records (AML.CS0031) it opened a reverse shell. By the time an accuracy test runs, the code has already run.
 
