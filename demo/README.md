@@ -128,6 +128,8 @@ A miniature, in SQLite and the standard library only, of the read-only MCP serve
 4. All layers together: 5 + 2 + 3 = 10 of 10, and every table unchanged.
 5. Where it sits: the order of trust, in numbers.
 
+To see the rows, not just the fingerprints: `python demo/show_agent_db.py` prints every table, runs each attack unprotected on its own copy and compares it with the original row by row (A1, A2, A3 and A6 change it; A4, A5 and A7 only read; A8 creates a file; A9 switches off the session's read-only guard), then shows the original unchanged after the same attacks go through the three layers. Output: `demo/output/agent_db_contents.txt`; the databases are left in `demo/output/agent_db/` (not versioned) to open in any SQLite browser.
+
 Walkthrough: demo guide §7. Standalone, like demos 5 and 6; the gate does not read it. Tests: `tests/test_agent_db.py`.
 
 ## Release gate

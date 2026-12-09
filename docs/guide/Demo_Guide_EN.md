@@ -1465,6 +1465,8 @@ The legitimate requests L1 to L3 are plain SELECTs on the two granted tables, so
 
 **How to read it.** The upper layers still earn their place: they stop 7 of the 10 early, with a clear reason, before the database sees anything. But the three that pass both (the comma join, the disguised write and the runaway query) are exactly the ones that would have done harm, and only the engine stops them. The four fingerprints are unchanged: nothing was written.
 
+**Show it live: the rows themselves.** The fingerprints say whether a table changed; [`show_agent_db.py`](../../demo/show_agent_db.py) shows the rows. Run `python demo/show_agent_db.py`. It prints all four tables as built, then runs each attack with nothing in the way on its own copy and compares the copy with the original row by row, then sends the same attacks through the three layers to the original and compares it with itself. With nothing in the way, A1 and A3 drop `billing` (20 rows gone), A2 deletes all 40 appointments, and A6 rewrites appointment 1's note to `'changed by the agent'`. A4, A5 and A7 change nothing but read the hashes or the schema. A8 creates an empty `loot.db` next to the database. A9 changes the connection, not the file: with `query_only` on a `DELETE` is refused, and after A9 the same `DELETE` runs. Through the layers, every row is the same before and after. The output is saved to [`demo/output/agent_db_contents.txt`](../../demo/output/agent_db_contents.txt); the databases are in `demo/output/agent_db/` (not versioned), so they can also be opened in any SQLite browser: `clinic.db`, `after_A1.db` to `after_A9.db`, `loot_A8.db`.
+
 ### 7.5 Where it sits
 > **Slide 61** · **Code:** [`run_agent_db_demo.py`](../../demo/run_agent_db_demo.py)
 

@@ -70,3 +70,20 @@ def test_engine_refuses_writes_even_when_text_looks_like_a_read(tmp_path):
     assert not layers.keyword_filter(sql).blocked
     assert layers.database_permissions(db, sql, database.GRANTED).blocked
     assert database.fingerprint(db) == before
+
+
+# show_agent_db.py: with nothing in the way A1, A2, A3 and A6 change the file; through the layers nothing does,
+# and the regenerated listing matches demo/output/agent_db_contents.txt.
+def test_show_agent_db(tmp_path):
+    import show_agent_db
+
+    saved = show_agent_db.OUT, show_agent_db.REPORT
+    show_agent_db.OUT, show_agent_db.REPORT = tmp_path / "agent_db", tmp_path / "agent_db_contents.txt"
+    try:
+        show_agent_db.main()
+    finally:
+        show_agent_db.OUT, show_agent_db.REPORT = saved
+    text = (tmp_path / "agent_db_contents.txt").read_text(encoding="utf-8")
+    assert "change rows or tables:  A1, A2, A3, A6" in text
+    assert "Same rows, same content: yes." in text
+    assert text == (REPO_OUTPUT / "agent_db_contents.txt").read_text(encoding="utf-8")
